@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0-note-editor] - Milestone 3: Mixed-Media Page Editor & Rich Text
+
+### Added
+- New `:feature:editor` module (`PageEditorRoute`, `PageEditorViewModel`, `EditorHistoryStack`, `EditorSerialization`) wired from Notebook Binder pages and Global Search page results.
+- Rich-text formatting (`RichSpanOps`): Bold, Italic, Underline, Strikethrough, Highlight & Text color palettes, Paragraph alignment, Font size, Headings (`H1`–`H3`), Bulleted/Numbered lists, Interactive Checklists, Callout boxes, and Hyperlinks.
+- Mixed-media blocks: Editable Tables (`+ Row` / `+ Column`), LaTeX Equation source blocks, and offline Image/Document SAF attachments copied to local private storage.
+- Live Paper template & tint canvas backdrop switcher, Undo/Redo stack, 700ms debounced Room auto-save, atomic local draft crash recovery, and In-Page Search with highlighted matches.
+- Added unit tests `EditorHistoryAndSpansTest` and `PageEditorViewModelTest` (virtual-time debounce auto-save & crash recovery).
+
 ## [0.3.0-notebook-engine] - Milestone 2: Notebook, Section, Page & Block Architecture
 
 ### Added

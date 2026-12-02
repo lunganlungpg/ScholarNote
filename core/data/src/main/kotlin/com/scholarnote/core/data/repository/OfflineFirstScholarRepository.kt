@@ -25,12 +25,14 @@ import com.scholarnote.core.datastore.UserPreferencesDataSource
 import com.scholarnote.core.model.AcademicSubject
 import com.scholarnote.core.model.AccentPreset
 import com.scholarnote.core.model.ContentBlock
+import com.scholarnote.core.model.ContentBlockDraft
 import com.scholarnote.core.model.ContentBlockType
 import com.scholarnote.core.model.CoverStyle
 import com.scholarnote.core.model.Folder
 import com.scholarnote.core.model.GlobalSearchResults
 import com.scholarnote.core.model.NoteItem
 import com.scholarnote.core.model.Notebook
+import com.scholarnote.core.model.PageDraftSnapshot
 import com.scholarnote.core.model.PageSizePreset
 import com.scholarnote.core.model.PaperTemplate
 import com.scholarnote.core.model.ScholarPage
@@ -706,6 +708,81 @@ class OfflineFirstScholarRepository @Inject constructor(
     override suspend fun deleteContentBlock(blockId: Long) = withContext(ioDispatcher) {
         contentBlockDao.deleteById(blockId)
     }
+
+    override suspend fun markPageOpened(pageId: Long) = withContext(ioDispatcher) {
+        pageDao.markOpened(pageId, System.currentTimeMillis())
+    }
+
+    override suspend fun savePageContent(
+        pageId: Long,
+        title: String,
+        paperTemplate: PaperTemplate,
+        backgroundColorArgb: Long,
+        blocks: List<ContentBlockDraft>
+    ) = withContext(ioDispatcher) {
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            val existingPage = pageDao.getById(pageId) ?: return@withTransaction
+            val cleanTitle = title.trim().ifBlank { existingPage.title }
+            pageDao.update(
+                existingPage.copy(
+                    title = cleanTitle,
+                    paperTemplate = paperTemplate.name,
+                    backgroundColorArgb = backgroundColorArgb,
+                    updatedAt = now,
+                    lastOpenedAt = now
+                )
+            )
+
+            contentBlockDao.deleteAllForPage(pageId)
+            if (blocks.isNotEmpty()) {
+                val entities = blocks.mapIndexed { index, draft ->
+                    ContentBlockEntity(
+                        pageId = pageId,
+                        stableKey = draft.stableKey.ifBlank { UUID.randomUUID().toString() },
+                        blockType = draft.blockType.name,
+                        payloadJson = draft.payloadJson,
+                        plainText = draft.plainText.trim(),
+                        sortOrder = index,
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                }
+                contentBlockDao.insertAll(entities)
+            }
+
+            existingPage.noteId?.let { linkedNoteId ->
+                val summary = blocks.firstOrNull { it.plainText.isNotBlank() }
+                    ?.plainText
+                    ?.take(160)
+                    .orEmpty()
+                noteDao.updateSummary(
+                    id = linkedNoteId,
+                    title = cleanTitle,
+                    previewText = summary,
+                    paperTemplate = paperTemplate.name,
+                    updatedAt = now
+                )
+            }
+        }
+        storageManager.clearPageDraft(pageId)
+    }
+
+    override suspend fun writePageDraft(snapshot: PageDraftSnapshot) {
+        storageManager.writePageDraft(snapshot)
+    }
+
+    override suspend fun readPageDraft(pageId: Long): PageDraftSnapshot? =
+        storageManager.readPageDraft(pageId)
+
+    override suspend fun clearPageDraft(pageId: Long) {
+        storageManager.clearPageDraft(pageId)
+    }
+
+    override suspend fun importUriAttachment(
+        uriString: String,
+        fallbackName: String
+    ): Pair<String, String>? = storageManager.importUriAttachment(uriString, fallbackName)
 
     override suspend fun attachTagToNotebook(notebookId: Long, tagName: String, colorArgb: Long) =
         withContext(ioDispatcher) {

@@ -14,8 +14,8 @@ android {
         applicationId = "com.scholarnote.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.3.0-notebook-engine"
+        versionCode = 3
+        versionName = "0.4.0-note-editor"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -69,6 +69,7 @@ dependencies {
 
     implementation(project(":feature:home"))
     implementation(project(":feature:notebooks"))
+    implementation(project(":feature:editor"))
     implementation(project(":feature:search"))
     implementation(project(":feature:tools"))
     implementation(project(":feature:settings"))

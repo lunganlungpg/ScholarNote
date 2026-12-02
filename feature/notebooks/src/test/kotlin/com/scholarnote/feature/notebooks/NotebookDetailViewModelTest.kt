@@ -4,12 +4,14 @@ import androidx.lifecycle.SavedStateHandle
 import com.scholarnote.core.data.repository.ScholarRepository
 import com.scholarnote.core.model.AcademicSubject
 import com.scholarnote.core.model.ContentBlock
+import com.scholarnote.core.model.ContentBlockDraft
 import com.scholarnote.core.model.ContentBlockType
 import com.scholarnote.core.model.CoverStyle
 import com.scholarnote.core.model.Folder
 import com.scholarnote.core.model.GlobalSearchResults
 import com.scholarnote.core.model.NoteItem
 import com.scholarnote.core.model.Notebook
+import com.scholarnote.core.model.PageDraftSnapshot
 import com.scholarnote.core.model.PageSizePreset
 import com.scholarnote.core.model.PaperTemplate
 import com.scholarnote.core.model.ScholarPage
@@ -154,6 +156,12 @@ private class FakeBinderRepository : ScholarRepository {
     override suspend fun updateContentBlock(blockId: Long, payloadJson: String, plainText: String) {}
     override suspend fun swapBlockOrder(firstBlockId: Long, secondBlockId: Long) {}
     override suspend fun deleteContentBlock(blockId: Long) {}
+    override suspend fun markPageOpened(pageId: Long) {}
+    override suspend fun savePageContent(pageId: Long, title: String, paperTemplate: PaperTemplate, backgroundColorArgb: Long, blocks: List<ContentBlockDraft>) {}
+    override suspend fun writePageDraft(snapshot: PageDraftSnapshot) {}
+    override suspend fun readPageDraft(pageId: Long): PageDraftSnapshot? = null
+    override suspend fun clearPageDraft(pageId: Long) {}
+    override suspend fun importUriAttachment(uriString: String, fallbackName: String): Pair<String, String>? = null
     override suspend fun attachTagToNotebook(notebookId: Long, tagName: String, colorArgb: Long) {}
     override suspend fun detachTagFromNotebook(notebookId: Long, tagId: Long) {}
     override suspend fun seedStarterAcademicWorkspace() {}

@@ -1,14 +1,13 @@
 # ScholarNote Development Status
 
-Last updated: Milestone 2 Complete (`v0.3.0-notebook-engine`)
+Last updated: Milestone 3 Complete (`v0.4.0-note-editor`)
 
 This file tracks verified, tested implementation progress vs. planned future milestones. Unimplemented features are never presented as active.
 
 ## Completed & Verified
 
 ### Baseline Phases 1 & 2 (`v0.2.0-phase2`)
-- [x] Multi-module Clean Architecture + MVVM (`:app`, 8 `:core:*`, 5 `:feature:*`) with Room `2.6.1`, DataStore `1.1.1`, Hilt `2.52`, Compose Material 3
-- [x] Offline-first persistence + DataStore user preferences
+- [x] Multi-module Clean Architecture + MVVM (`:app`, 8 `:core:*`, `:feature:*`) with Room `2.6.1`, DataStore `1.1.1`, Hilt `2.52`, Compose Material 3
 - [x] Clean White, Warm Paper, Midnight Ink, System themes + 6 accent ink palettes + adaptive `NavigationBar`/`NavigationRail`
 - [x] Onboarding, Home Dashboard, Notebook Library, Global Search, Tools Roadmap, Settings
 
@@ -16,16 +15,19 @@ This file tracks verified, tested implementation progress vs. planned future mil
 - [x] Full codebase audit & enhancement roadmap in [docs/audit-report.md](docs/audit-report.md)
 - [x] Android 13+ monochrome adaptive launcher icon (`ic_launcher_monochrome.xml`)
 - [x] Home Dashboard live date/time header, Subject Shortcuts strip & Recently Edited notes section
-- [x] Notebook Library Grid/List view toggle, multi-mode sorting (`Custom Order`, `Recently Opened`, `Last Modified`, `Newest Created`, `Title A–Z`) & instant current-folder filter
+- [x] Notebook Library Grid/List view toggle, multi-mode sorting & instant filter
 
 ### Milestone 2 — Complete Notebook, Section & Page Database Architecture (`v0.3.0-notebook-engine`)
-- [x] Full relational hierarchy in Room DB v2 (`Folder` -> `Notebook` -> `Section` -> `Page` -> `ContentBlock`, plus `Tag` & `NotebookTagCrossRef`)
-- [x] Non-destructive Room migration (`MIGRATION_1_2`) preserving all v1 folders/notebooks/notes and backfilling starter sections, pages, and blocks
-- [x] Notebook descriptions, structured `PageSizePreset` (`A4`, `Letter`, `A5`, `Square`, `16:9`), `ContentBlockType` (`RICH_TEXT`, `HANDWRITING`, `EQUATION`, `IMAGE`, `TABLE`, `DRAWING`, `SHAPE`, `ATTACHMENT`, `GRAPH`, `AUDIO_REF`) with UUID `stableKey`s
-- [x] Recoverable Trash (`LibraryBucket.TRASH`): Move to Trash, Restore, Delete Forever, and Empty Trash
-- [x] Upgraded Notebook Binder (`NotebookDetailScreen`): Section tabs, Page CRUD/duplicate/reorder/favorite, Page Blocks inspector & quick block creation, Notebook Tags management
-- [x] Global Search expanded to cover matching Sections and Pages (including content block text)
-- [x] Automated Robolectric Room migration (`1 -> 2`), ForeignKey cascade, Trash & ViewModel tests
+- [x] Relational Room DB v2 (`Folder` -> `Notebook` -> `Section` -> `Page` -> `ContentBlock`, plus `Tag` & `NotebookTagCrossRef`)
+- [x] Non-destructive `MIGRATION_1_2` preserving v1 user data and backfilling starter sections, pages, and blocks
+- [x] Notebook descriptions, `PageSizePreset`, `ContentBlockType`, Trash soft-delete/restore/empty, Binder & Search upgrades
+
+### Milestone 3 — Functional Mixed-Media Page Editor & Rich Text (`v0.4.0-note-editor`)
+- [x] Dedicated `:feature:editor` module (`PageEditorRoute`, `PageEditorViewModel`, `EditorHistoryStack`) wired from `NotebookDetailScreen` & `SearchScreen`
+- [x] Range-based rich-text spans (`RichSpanOps`: Bold, Italic, Underline, Strikethrough, Highlight colors, Text colors) + Headings (`H1`/`H2`/`H3`), Body, Bulleted & Numbered lists, Interactive Checklists, Callout Text Boxes, and Hyperlinks
+- [x] Structured editable Table blocks (`+ Row`, `+ Column`), Equation LaTeX source blocks, and offline Image/PDF attachments copied via SAF into private workspace storage (`LocalStorageManager`)
+- [x] Paper template (`Blank`, `Ruled`, `Dotted`, `Grid`, `Cornell`, `Music`, `Math Graph`, `Custom`) & paper tint background live switching inside the editor
+- [x] Undo/Redo history stack (`maxEntries = 50`), 700ms debounced Room transactional auto-save, atomic local crash-recovery draft snapshots (`filesDir/scholarnote/drafts/`), and in-page search with match highlighting & navigation
 
 ---
 
@@ -33,8 +35,7 @@ This file tracks verified, tested implementation progress vs. planned future mil
 
 | Milestone | Scope | Status |
 |---|---|---|
-| Milestone 3 | Functional Rich Text Page Editor, Undo/Redo & Debounced Auto-Save / Recovery | Next |
-| Milestone 4 | Goodnotes-Style Handwriting & Stylus Canvas (5 pens, lasso, eraser, caching, templates) | Planned |
+| Milestone 4 | Goodnotes-Style Handwriting & Stylus Canvas (5 pens, lasso, eraser, caching, templates) | Next |
 | Milestone 5 | Offline Mathematical Equation & LaTeX Editor (`huarangmeng/latex` MIT native Compose) + Symbol Keyboard | Planned |
 | Milestone 6 | Validated Advanced Statistics & Research Tables Workspace | Planned |
 | Milestone 7 | Physics, Chemistry, Biology, Engineering, Agriculture Tools & Graphing Engine | Planned |

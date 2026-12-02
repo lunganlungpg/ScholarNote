@@ -39,6 +39,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.scholarnote.core.designsystem.theme.LocalScholarColors
 import com.scholarnote.core.model.MainTab
+import com.scholarnote.feature.editor.PageEditorRoute
 import com.scholarnote.feature.home.HomeRoute
 import com.scholarnote.feature.notebooks.NotebookDetailRoute
 import com.scholarnote.feature.notebooks.NotebooksRoute
@@ -53,8 +54,10 @@ private object Destinations {
     const val TOOLS = "tools"
     const val SETTINGS = "settings"
     const val NOTEBOOK_DETAIL = "notebook/{notebookId}"
+    const val PAGE_EDITOR = "page/{pageId}"
 
     fun notebookDetail(notebookId: Long): String = "notebook/$notebookId"
+    fun pageEditor(pageId: Long): String = "page/$pageId"
 }
 
 private data class NavTabItem(
@@ -106,7 +109,8 @@ fun ScholarNoteApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-    val isDetailRoute = currentDestination?.route == Destinations.NOTEBOOK_DETAIL
+    val isDetailRoute = currentDestination?.route == Destinations.NOTEBOOK_DETAIL ||
+        currentDestination?.route == Destinations.PAGE_EDITOR
     val showTopLevelNav = onboardingCompleted && !isDetailRoute
     val scholarColors = LocalScholarColors.current
 
@@ -212,6 +216,9 @@ fun ScholarNoteApp(
                             onOpenNotebook = { id ->
                                 navController.navigate(Destinations.notebookDetail(id))
                             },
+                            onOpenPage = { pageId ->
+                                navController.navigate(Destinations.pageEditor(pageId))
+                            },
                             onBrowseNotebooks = { switchTab(Destinations.NOTEBOOKS) }
                         )
                     }
@@ -230,7 +237,26 @@ fun ScholarNoteApp(
                         )
                     ) {
                         NotebookDetailRoute(
-                            onBack = { navController.popBackStack() }
+                            onBack = { navController.popBackStack() },
+                            onOpenPage = { pageId ->
+                                navController.navigate(Destinations.pageEditor(pageId))
+                            }
+                        )
+                    }
+                    composable(
+                        route = Destinations.PAGE_EDITOR,
+                        arguments = listOf(
+                            navArgument("pageId") { type = NavType.LongType }
+                        )
+                    ) {
+                        PageEditorRoute(
+                            onBack = { navController.popBackStack() },
+                            onSwitchPage = { targetPageId ->
+                                navController.navigate(Destinations.pageEditor(targetPageId)) {
+                                    popUpTo(Destinations.PAGE_EDITOR) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            }
                         )
                     }
                 }

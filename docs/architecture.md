@@ -15,7 +15,7 @@ ScholarNote uses **Clean Architecture + MVVM** organized into strict Gradle modu
 - `:core:datastore`: DataStore Preferences storage (`UserPreferencesDataSource`).
 - `:core:storage`: On-device workspace directory and byte usage calculator (`LocalStorageManager`).
 - `:core:data`: Repository interfaces (`ScholarRepository`, `PreferencesRepository`), `OfflineFirstScholarRepository`, and isolated `OptionalSyncGateway`.
-- `:feature:home`, `:feature:notebooks`, `:feature:search`, `:feature:tools`, `:feature:settings`: Self-contained Compose screens and `@HiltViewModel` classes decoupled from concrete database implementations.
+- `:feature:home`, `:feature:notebooks`, `:feature:editor`, `:feature:search`, `:feature:tools`, `:feature:settings`: Self-contained Compose screens and `@HiltViewModel` classes decoupled from concrete database implementations.
 
 ## Offline-First Guarantee
 

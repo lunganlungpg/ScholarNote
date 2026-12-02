@@ -93,6 +93,7 @@ import com.scholarnote.core.ui.SectionEditorDialog
 @Composable
 fun NotebookDetailRoute(
     onBack: () -> Unit,
+    onOpenPage: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: NotebookDetailViewModel = hiltViewModel()
 ) {
@@ -101,6 +102,7 @@ fun NotebookDetailRoute(
     NotebookDetailScreen(
         uiState = uiState,
         onBack = onBack,
+        onOpenPage = onOpenPage,
         onSelectSection = viewModel::selectSection,
         onInspectPage = viewModel::inspectPage,
         onCreateSection = viewModel::createSection,
@@ -132,6 +134,7 @@ fun NotebookDetailRoute(
 internal fun NotebookDetailScreen(
     uiState: NotebookDetailUiState,
     onBack: () -> Unit,
+    onOpenPage: (Long) -> Unit,
     onSelectSection: (Long?) -> Unit,
     onInspectPage: (Long?) -> Unit,
     onCreateSection: (String) -> Unit,
@@ -432,7 +435,7 @@ internal fun NotebookDetailScreen(
             item {
                 ScholarSectionHeader(
                     title = selectedSection?.let { "Pages in ${it.title}" } ?: "All Pages",
-                    subtitle = "${uiState.visiblePages.size} page(s) stored in Room • Tap a page to inspect & add blocks",
+                    subtitle = "${uiState.visiblePages.size} page(s) • Tap a page to open the Rich Text Editor",
                     actionLabel = "+ Add Page",
                     onActionClick = { showCreatePageDialog = true }
                 )
@@ -453,7 +456,8 @@ internal fun NotebookDetailScreen(
                     PageRowCard(
                         page = page,
                         sectionTitle = sectionLabel,
-                        onOpen = { onInspectPage(page.id) },
+                        onOpen = { onOpenPage(page.id) },
+                        onInspectBlocks = { onInspectPage(page.id) },
                         onToggleFavorite = { onTogglePageFavorite(page) },
                         onDuplicate = { onDuplicatePage(page.id) },
                         onMoveUp = if (index > 0) {
@@ -688,6 +692,7 @@ private fun PageRowCard(
     page: ScholarPage,
     sectionTitle: String?,
     onOpen: () -> Unit,
+    onInspectBlocks: () -> Unit,
     onToggleFavorite: () -> Unit,
     onDuplicate: () -> Unit,
     onMoveUp: (() -> Unit)?,
@@ -765,6 +770,14 @@ private fun PageRowCard(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false }
                 ) {
+                    DropdownMenuItem(
+                        text = { Text("Inspect blocks") },
+                        leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onInspectBlocks()
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text("Duplicate page") },
                         leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },

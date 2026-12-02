@@ -21,7 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Article
+import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Folder
@@ -58,6 +58,7 @@ import com.scholarnote.core.ui.ScholarSectionHeader
 @Composable
 fun SearchRoute(
     onOpenNotebook: (Long) -> Unit,
+    onOpenPage: (Long) -> Unit,
     onBrowseNotebooks: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = hiltViewModel()
@@ -74,6 +75,7 @@ fun SearchRoute(
             viewModel.openNotebook(notebookId)
             onOpenNotebook(notebookId)
         },
+        onOpenPage = onOpenPage,
         onOpenNote = { note ->
             viewModel.openNote(note)
             onOpenNotebook(note.notebookId)
@@ -95,6 +97,7 @@ internal fun SearchScreen(
     onApplySuggestion: (String) -> Unit,
     onClearRecentSearches: () -> Unit,
     onOpenNotebook: (Long) -> Unit,
+    onOpenPage: (Long) -> Unit,
     onOpenNote: (NoteItem) -> Unit,
     onToggleNotePinned: (NoteItem) -> Unit,
     onToggleNoteFavorite: (NoteItem) -> Unit,
@@ -283,7 +286,7 @@ internal fun SearchScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onOpenNotebook(page.notebookId) },
+                            .clickable { onOpenPage(page.id) },
                         shape = RoundedCornerShape(14.dp),
                         color = scholarColors.paperElevated,
                         border = BorderStroke(1.dp, scholarColors.paperBorder)
@@ -293,7 +296,7 @@ internal fun SearchScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Article,
+                                imageVector = Icons.AutoMirrored.Outlined.Article,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary
                             )

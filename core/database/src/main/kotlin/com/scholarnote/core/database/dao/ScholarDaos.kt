@@ -204,6 +204,18 @@ interface NoteDao {
     @Query("UPDATE notes SET lastOpenedAt = :openedAt WHERE id = :id")
     suspend fun markOpened(id: Long, openedAt: Long)
 
+    @Query(
+        "UPDATE notes SET title = :title, previewText = :previewText, " +
+            "paperTemplate = :paperTemplate, updatedAt = :updatedAt WHERE id = :id"
+    )
+    suspend fun updateSummary(
+        id: Long,
+        title: String,
+        previewText: String,
+        paperTemplate: String,
+        updatedAt: Long
+    )
+
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteById(id: Long)
 }
@@ -310,6 +322,9 @@ interface PageDao {
     @Query("UPDATE pages SET pageNumber = :pageNumber, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updatePageNumber(id: Long, pageNumber: Int, updatedAt: Long)
 
+    @Query("UPDATE pages SET lastOpenedAt = :openedAt WHERE id = :pageId")
+    suspend fun markOpened(pageId: Long, openedAt: Long)
+
     @Query("UPDATE pages SET isFavorite = :favorite, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setFavorite(id: Long, favorite: Boolean, updatedAt: Long)
 
@@ -351,6 +366,9 @@ interface ContentBlockDao {
 
     @Query("DELETE FROM content_blocks WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM content_blocks WHERE pageId = :pageId")
+    suspend fun deleteAllForPage(pageId: Long)
 }
 
 @Dao

@@ -3,12 +3,14 @@ package com.scholarnote.core.data.repository
 import com.scholarnote.core.model.AcademicSubject
 import com.scholarnote.core.model.AccentPreset
 import com.scholarnote.core.model.ContentBlock
+import com.scholarnote.core.model.ContentBlockDraft
 import com.scholarnote.core.model.ContentBlockType
 import com.scholarnote.core.model.CoverStyle
 import com.scholarnote.core.model.Folder
 import com.scholarnote.core.model.GlobalSearchResults
 import com.scholarnote.core.model.NoteItem
 import com.scholarnote.core.model.Notebook
+import com.scholarnote.core.model.PageDraftSnapshot
 import com.scholarnote.core.model.PageSizePreset
 import com.scholarnote.core.model.PaperTemplate
 import com.scholarnote.core.model.ScholarPage
@@ -133,6 +135,19 @@ interface ScholarRepository {
 
     suspend fun swapBlockOrder(firstBlockId: Long, secondBlockId: Long)
     suspend fun deleteContentBlock(blockId: Long)
+
+    suspend fun markPageOpened(pageId: Long)
+    suspend fun savePageContent(
+        pageId: Long,
+        title: String,
+        paperTemplate: PaperTemplate,
+        backgroundColorArgb: Long,
+        blocks: List<ContentBlockDraft>
+    )
+    suspend fun writePageDraft(snapshot: PageDraftSnapshot)
+    suspend fun readPageDraft(pageId: Long): PageDraftSnapshot?
+    suspend fun clearPageDraft(pageId: Long)
+    suspend fun importUriAttachment(uriString: String, fallbackName: String): Pair<String, String>?
 
     suspend fun attachTagToNotebook(notebookId: Long, tagName: String, colorArgb: Long)
     suspend fun detachTagFromNotebook(notebookId: Long, tagId: Long)
