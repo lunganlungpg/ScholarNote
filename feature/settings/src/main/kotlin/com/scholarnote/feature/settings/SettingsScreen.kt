@@ -1,5 +1,7 @@
 package com.scholarnote.feature.settings
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -48,6 +51,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scholarnote.core.designsystem.theme.LocalScholarColors
 import com.scholarnote.core.model.AccentPreset
 import com.scholarnote.core.model.PaperTemplate
+import com.scholarnote.core.model.PenToolType
+import com.scholarnote.core.model.StylusButtonAction
+import com.scholarnote.core.model.StylusPreferences
 import com.scholarnote.core.model.ThemeMode
 import com.scholarnote.core.ui.StorageOverviewCard
 
@@ -65,6 +71,9 @@ fun SettingsRoute(
         onAccentSelected = viewModel::setAccentPreset,
         onSaveResearcherName = viewModel::setResearcherName,
         onDefaultTemplateSelected = viewModel::setDefaultPaperTemplate,
+        onUpdateStylus = viewModel::updateStylusPreferences,
+        onDefaultPenSelected = viewModel::setDefaultPenTool,
+        onStylusButtonActionSelected = viewModel::setStylusButtonAction,
         onCloudSyncOptInChanged = viewModel::setCloudSyncOptIn,
         onAiOptInChanged = viewModel::setAiOptIn,
         onReopenWelcomeSetup = {
@@ -82,12 +91,16 @@ internal fun SettingsScreen(
     onAccentSelected: (AccentPreset) -> Unit,
     onSaveResearcherName: (String) -> Unit,
     onDefaultTemplateSelected: (PaperTemplate) -> Unit,
+    onUpdateStylus: ((StylusPreferences) -> StylusPreferences) -> Unit,
+    onDefaultPenSelected: (PenToolType) -> Unit,
+    onStylusButtonActionSelected: (StylusButtonAction) -> Unit,
     onCloudSyncOptInChanged: (Boolean) -> Unit,
     onAiOptInChanged: (Boolean) -> Unit,
     onReopenWelcomeSetup: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scholarColors = LocalScholarColors.current
+    val context = LocalContext.current
     val prefs = uiState.preferences
     var nameDraft by remember(prefs.researcherName) { mutableStateOf(prefs.researcherName) }
 
@@ -217,6 +230,140 @@ internal fun SettingsScreen(
         }
 
         item {
+            SettingsCard(title = "Stylus, Pen & Handwriting") {
+                val stylusPrefs = prefs.stylus
+                val sysProfile = uiState.systemStylusProfile
+                val handwritingStatus = when (sysProfile.systemHandwritingEnabled) {
+                    true -> "Enabled in Android System Settings"
+                    false -> "Disabled in Android System Settings"
+                    null -> "Managed by device touch/stylus drivers"
+                }
+                val devicesSummary = if (sysProfile.connectedStylusNames.isEmpty()) {
+                    "No dedicated hardware stylus currently paired"
+                } else {
+                    "Detected: ${sysProfile.connectedStylusNames.joinToString(", ")}"
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = scholarColors.deskBackground,
+                    border = BorderStroke(1.dp, scholarColors.paperBorder)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Android System Stylus Profile",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scholarColors.inkPrimary
+                        )
+                        Text(
+                            text = "• Handwriting API: $handwritingStatus",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scholarColors.mutedInk
+                        )
+                        Text(
+                            text = "• $devicesSummary",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scholarColors.mutedInk
+                        )
+                        Text(
+                            text = "• Sensors: Pressure=${if (sysProfile.supportsHardwarePressure) "Hardware" else "Velocity fallback"}, Tilt=${if (sysProfile.supportsHardwareTilt) "Supported" else "Unavailable"}, Touch Slop=${sysProfile.touchSlopPx}px",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scholarColors.mutedInk
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val intent = Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                val fallback = Intent(Settings.ACTION_SETTINGS).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                runCatching { context.startActivity(intent) }
+                                    .onFailure { runCatching { context.startActivity(fallback) } }
+                            }
+                        ) {
+                            Text("Open System Stylus & Input Settings")
+                        }
+                    }
+                }
+
+                ToggleSettingRow(
+                    title = "Respect System Stylus Settings",
+                    subtitle = "Automatically adapt pressure curve, tilt, and hover cursor from Android input drivers.",
+                    checked = stylusPrefs.respectSystemStylusSettings,
+                    onCheckedChange = { enabled ->
+                        onUpdateStylus { it.copy(respectSystemStylusSettings = enabled) }
+                    }
+                )
+                ToggleSettingRow(
+                    title = "Stylus-Only Writing Mode",
+                    subtitle = "Draw only with stylus; finger touches scroll & zoom canvas.",
+                    checked = stylusPrefs.stylusOnlyMode,
+                    onCheckedChange = { enabled ->
+                        onUpdateStylus { it.copy(stylusOnlyMode = enabled) }
+                    }
+                )
+                ToggleSettingRow(
+                    title = "Palm Rejection",
+                    subtitle = "Filter wide palm contacts and canceled accidental touches during ink strokes.",
+                    checked = stylusPrefs.palmRejectionEnabled,
+                    onCheckedChange = { enabled ->
+                        onUpdateStylus { it.copy(palmRejectionEnabled = enabled) }
+                    }
+                )
+                ToggleSettingRow(
+                    title = "Pressure Sensitivity & Tilt",
+                    subtitle = "Vary fountain/pencil stroke width and shading dynamically with stylus pressure and tilt.",
+                    checked = stylusPrefs.pressureSensitivityEnabled,
+                    onCheckedChange = { enabled ->
+                        onUpdateStylus {
+                            it.copy(
+                                pressureSensitivityEnabled = enabled,
+                                tiltShadingEnabled = enabled
+                            )
+                        }
+                    }
+                )
+
+                Text(
+                    text = "Default Pen Tool",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = scholarColors.inkPrimary
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(PenToolType.entries) { pen ->
+                        FilterChip(
+                            selected = stylusPrefs.defaultPenTool == pen,
+                            onClick = { onDefaultPenSelected(pen) },
+                            label = { Text(pen.displayName) }
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Stylus Barrel Button Action",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = scholarColors.inkPrimary
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(StylusButtonAction.entries) { action ->
+                        FilterChip(
+                            selected = stylusPrefs.stylusButtonAction == action,
+                            onClick = { onStylusButtonActionSelected(action) },
+                            label = { Text(action.label) }
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
             StorageOverviewCard(summary = uiState.storageSummary)
         }
 
@@ -240,13 +387,13 @@ internal fun SettingsScreen(
         item {
             SettingsCard(title = "Workspace Build Info") {
                 Text(
-                    text = "ScholarNote v0.2.0-phase2 (Offline-First Architecture)",
+                    text = "ScholarNote v0.5.0-handwriting-engine (Offline-First Architecture)",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = scholarColors.inkPrimary
                 )
                 Text(
-                    text = "Completed: Phase 1 (Architecture, Room, DataStore, Design System) & Phase 2 (Dashboard, Notebook Library, Search, Themes).",
+                    text = "Active: Room v2 Sections/Pages/Blocks, Rich Text Editor, & Goodnotes-Style Stylus Ink Engine with System Stylus Integration.",
                     style = MaterialTheme.typography.bodySmall,
                     color = scholarColors.mutedInk
                 )

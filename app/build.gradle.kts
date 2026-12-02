@@ -14,8 +14,8 @@ android {
         applicationId = "com.scholarnote.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.4.0-note-editor"
+        versionCode = 4
+        versionName = "0.5.0-handwriting-engine"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

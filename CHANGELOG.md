@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.0-handwriting-engine] - Milestone 4: Goodnotes-Style Handwriting & Stylus Canvas
+
+### Added
+- Domain ink primitives & geometric algorithms in `:core:model` (`HandwritingModels`, `InkGeometryOps`, `ShapeRecognizer`).
+- `SystemStylusSettingsInspector` in `:core:data` reading Android system stylus handwriting/pointer settings, `RoleManager.ROLE_NOTES`, `ViewConfiguration` touch slop, and `InputDevice` hardware pressure/tilt capabilities, paired with DataStore-persisted `StylusPreferences` in `SettingsScreen`.
+- `InkStrokeRenderer`, `InkBitmapCache`, and `HandwritingInkCanvas` in `:feature:editor` supporting 5 pen tools (`Ballpoint`, `Fountain`, `Pencil`, `Highlighter`, `Shape Pen`), Stroke & Area/Segment Erasers, Lasso select/translate/scale/rotate/duplicate/delete, palm rejection, stylus-only writing toggle, and barrel-button actions.
+- Both full-page ink overlay (`Write`/`Ink` mode with pan & pinch-zoom) and inline `Handwriting Canvas` blocks wired into `PageEditorScreen` & `PageEditorViewModel` with full Undo/Redo and Room persistence.
+- Added `InkGeometryAndShapeTest` in `:core:model` and handwriting persistence/lasso/undo coverage in `PageEditorViewModelTest`.
+
 ## [0.4.0-note-editor] - Milestone 3: Mixed-Media Page Editor & Rich Text
 
 ### Added

@@ -4,6 +4,8 @@ import com.scholarnote.core.data.repository.DefaultPreferencesRepository
 import com.scholarnote.core.data.repository.OfflineFirstScholarRepository
 import com.scholarnote.core.data.repository.PreferencesRepository
 import com.scholarnote.core.data.repository.ScholarRepository
+import com.scholarnote.core.data.stylus.StylusSettingsGateway
+import com.scholarnote.core.data.stylus.SystemStylusSettingsInspector
 import com.scholarnote.core.data.sync.OfflineOnlySyncGateway
 import com.scholarnote.core.data.sync.OptionalSyncGateway
 import dagger.Binds
@@ -29,4 +31,9 @@ abstract class DataModule {
     abstract fun bindOptionalSyncGateway(
         impl: OfflineOnlySyncGateway
     ): OptionalSyncGateway
+
+    @Binds
+    abstract fun bindStylusSettingsGateway(
+        impl: SystemStylusSettingsInspector
+    ): StylusSettingsGateway
 }

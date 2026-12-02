@@ -274,7 +274,8 @@ data class UserPreferences(
     val recentSearches: List<String> = emptyList(),
     val appLockEnabled: Boolean = false,
     val cloudSyncOptIn: Boolean = false,
-    val aiAssistantOptIn: Boolean = false
+    val aiAssistantOptIn: Boolean = false,
+    val stylus: StylusPreferences = StylusPreferences()
 )
 
 data class StorageSummary(

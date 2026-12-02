@@ -6,6 +6,7 @@ import com.scholarnote.core.model.ContentBlock
 import com.scholarnote.core.model.ContentBlockDraft
 import com.scholarnote.core.model.ContentBlockType
 import com.scholarnote.core.model.EquationBlockPayload
+import com.scholarnote.core.model.HandwritingBlockPayload
 import com.scholarnote.core.model.PaperTemplate
 import com.scholarnote.core.model.RichTextBlockPayload
 import com.scholarnote.core.model.TableBlockPayload
@@ -43,7 +44,15 @@ sealed interface EditorBlockItem {
         override val blockType: ContentBlockType,
         val payload: AttachmentBlockPayload
     ) : EditorBlockItem
+
+    data class Handwriting(
+        override val stableKey: String,
+        override val blockType: ContentBlockType = ContentBlockType.HANDWRITING,
+        val payload: HandwritingBlockPayload
+    ) : EditorBlockItem
 }
+
+const val PAGE_INK_OVERLAY_KEY = "__page_ink_overlay__"
 
 data class EditorDocumentSnapshot(
     val title: String,
@@ -134,6 +143,18 @@ object EditorSerialization {
                     payload = decoded
                 )
             }
+            ContentBlockType.HANDWRITING, ContentBlockType.DRAWING -> {
+                val decoded = runCatching {
+                    json.decodeFromString<HandwritingBlockPayload>(draft.payloadJson)
+                }.getOrNull() ?: HandwritingBlockPayload(
+                    isPageOverlay = draft.stableKey == PAGE_INK_OVERLAY_KEY
+                )
+                EditorBlockItem.Handwriting(
+                    stableKey = draft.stableKey,
+                    blockType = draft.blockType,
+                    payload = decoded
+                )
+            }
             else -> {
                 val decoded = runCatching {
                     json.decodeFromString<RichTextBlockPayload>(draft.payloadJson)
@@ -191,6 +212,20 @@ object EditorSerialization {
                     plainText = plain.trim()
                 )
             }
+            is EditorBlockItem.Handwriting -> {
+                val strokeCount = item.payload.strokes.size
+                val label = if (item.payload.isPageOverlay) {
+                    if (strokeCount == 0) "" else "Page ink ($strokeCount strokes)"
+                } else {
+                    "Handwriting sketch ($strokeCount strokes)"
+                }
+                ContentBlockDraft(
+                    stableKey = item.stableKey,
+                    blockType = item.blockType,
+                    payloadJson = json.encodeToString(item.payload),
+                    plainText = label
+                )
+            }
         }
     }
 
@@ -214,6 +249,7 @@ object EditorSerialization {
                     .joinToString(" ")
                 is EditorBlockItem.Equation -> "${block.payload.latex} ${block.payload.caption}"
                 is EditorBlockItem.Attachment -> "${block.payload.displayName} ${block.payload.caption}"
+                is EditorBlockItem.Handwriting -> if (block.payload.strokes.isNotEmpty()) "handwriting ink" else ""
             }
             if (searchable.contains(q, ignoreCase = true)) block.stableKey else null
         }

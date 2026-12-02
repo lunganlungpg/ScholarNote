@@ -43,9 +43,14 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.AutoFixNormal
+import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FormatAlignCenter
 import androidx.compose.material.icons.outlined.FormatBold
 import androidx.compose.material.icons.outlined.FormatColorText
@@ -54,14 +59,17 @@ import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.FormatStrikethrough
 import androidx.compose.material.icons.outlined.FormatUnderlined
 import androidx.compose.material.icons.outlined.Functions
+import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Highlight
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -95,6 +103,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -118,15 +127,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scholarnote.core.common.Formatters
 import com.scholarnote.core.designsystem.components.PaperTemplatePreview
 import com.scholarnote.core.designsystem.theme.LocalScholarColors
+import com.scholarnote.core.model.CanvasToolMode
 import com.scholarnote.core.model.ContentBlockType
+import com.scholarnote.core.model.InkColorPalette
+import com.scholarnote.core.model.InkPoint
+import com.scholarnote.core.model.InkStroke
 import com.scholarnote.core.model.PageTintPalette
 import com.scholarnote.core.model.PaperTemplate
 import com.scholarnote.core.model.ParagraphAlignment
+import com.scholarnote.core.model.PenToolType
 import com.scholarnote.core.model.RichSpanOps
 import com.scholarnote.core.model.RichTextBlockPayload
 import com.scholarnote.core.model.RichTextColorPalette
 import com.scholarnote.core.model.RichTextHighlightPalette
 import com.scholarnote.core.model.SaveStatus
+import com.scholarnote.core.model.StylusPreferences
+import com.scholarnote.core.model.SystemStylusProfile
 import com.scholarnote.core.model.TextBlockStyle
 import com.scholarnote.core.ui.EmptyWorkspaceCard
 import java.io.File
@@ -178,8 +194,23 @@ fun PageEditorRoute(
         onInsertRichText = viewModel::insertRichTextBlock,
         onInsertTable = viewModel::insertTableBlock,
         onInsertEquation = viewModel::insertEquationBlock,
+        onInsertHandwriting = viewModel::insertHandwritingBlock,
         onImportAttachmentUri = viewModel::importAttachmentFromUri,
         onUpdateAttachmentCaption = viewModel::updateAttachmentCaption,
+        onSetInkMode = viewModel::setInkModeEnabled,
+        onSelectCanvasTool = viewModel::selectCanvasTool,
+        onSelectPenTool = viewModel::selectPenTool,
+        onSelectInkColor = viewModel::setInkColor,
+        onSelectStrokeWidth = viewModel::setStrokeWidthDp,
+        onToggleStylusOnlyMode = viewModel::toggleStylusOnlyMode,
+        onCommitInkStroke = viewModel::commitInkStroke,
+        onEraseInkPath = viewModel::eraseInkAt,
+        onCompleteLasso = viewModel::completeLassoSelection,
+        onTransformSelectedInk = viewModel::transformSelectedInk,
+        onCommitInkTransform = viewModel::commitInkTransform,
+        onDuplicateSelectedInk = viewModel::duplicateSelectedInk,
+        onDeleteSelectedInk = viewModel::deleteSelectedInk,
+        onClearInkSelection = viewModel::clearInkSelection,
         onMoveBlockUp = viewModel::moveBlockUp,
         onMoveBlockDown = viewModel::moveBlockDown,
         onDeleteBlock = viewModel::deleteBlock,
@@ -228,8 +259,23 @@ internal fun PageEditorScreen(
     onInsertRichText: (TextBlockStyle) -> Unit,
     onInsertTable: () -> Unit,
     onInsertEquation: () -> Unit,
+    onInsertHandwriting: () -> Unit,
     onImportAttachmentUri: (String, Boolean) -> Unit,
     onUpdateAttachmentCaption: (String, String) -> Unit,
+    onSetInkMode: (Boolean) -> Unit,
+    onSelectCanvasTool: (CanvasToolMode) -> Unit,
+    onSelectPenTool: (PenToolType) -> Unit,
+    onSelectInkColor: (Long) -> Unit,
+    onSelectStrokeWidth: (Float) -> Unit,
+    onToggleStylusOnlyMode: () -> Unit,
+    onCommitInkStroke: (String, InkStroke) -> Unit,
+    onEraseInkPath: (String, List<InkPoint>, Float, Boolean) -> Unit,
+    onCompleteLasso: (String, List<InkPoint>) -> Unit,
+    onTransformSelectedInk: (String, Float, Float, Float, Float) -> Unit,
+    onCommitInkTransform: () -> Unit,
+    onDuplicateSelectedInk: (String) -> Unit,
+    onDeleteSelectedInk: (String) -> Unit,
+    onClearInkSelection: (String?) -> Unit,
     onMoveBlockUp: (String) -> Unit,
     onMoveBlockDown: (String) -> Unit,
     onDeleteBlock: (String) -> Unit,
@@ -247,6 +293,8 @@ internal fun PageEditorScreen(
     var showHighlightMenu by remember { mutableStateOf(false) }
     var showTextColorMenu by remember { mutableStateOf(false) }
     var showStyleMenu by remember { mutableStateOf(false) }
+    var pageZoomScale by remember(uiState.pageId) { mutableStateOf(1f) }
+    var pagePanOffset by remember(uiState.pageId) { mutableStateOf(Offset.Zero) }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -310,6 +358,24 @@ internal fun PageEditorScreen(
                     }
                 },
                 actions = {
+                    FilterChip(
+                        selected = uiState.inkModeEnabled,
+                        onClick = { onSetInkMode(!uiState.inkModeEnabled) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Draw,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = if (uiState.inkModeEnabled) "Ink" else "Write",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        },
+                        modifier = Modifier.padding(end = 4.dp)
+                    )
                     IconButton(onClick = onUndo, enabled = uiState.canUndo) {
                         Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "Undo")
                     }
@@ -338,7 +404,27 @@ internal fun PageEditorScreen(
                     border = BorderStroke(1.dp, scholarColors.paperBorder),
                     shadowElevation = 4.dp
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    if (uiState.inkModeEnabled) {
+                        InkStylusToolbar(
+                            activeMode = uiState.activeCanvasTool,
+                            activePen = uiState.activePenTool,
+                            activeColorArgb = uiState.activeInkColorArgb,
+                            activeWidthDp = uiState.activeStrokeWidthDp,
+                            stylusOnlyMode = uiState.stylusPreferences.stylusOnlyMode,
+                            systemStylusConnected = uiState.systemStylusProfile.hasActiveStylusHardware,
+                            zoomScale = pageZoomScale,
+                            onSelectToolMode = onSelectCanvasTool,
+                            onSelectPenTool = onSelectPenTool,
+                            onSelectColor = onSelectInkColor,
+                            onSelectWidth = onSelectStrokeWidth,
+                            onToggleStylusOnly = onToggleStylusOnlyMode,
+                            onResetZoom = {
+                                pageZoomScale = 1f
+                                pagePanOffset = Offset.Zero
+                            }
+                        )
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -397,6 +483,14 @@ internal fun PageEditorScreen(
                                         onClick = {
                                             showInsertMenu = false
                                             onInsertRichText(TextBlockStyle.TEXT_BOX)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Handwriting Canvas") },
+                                        leadingIcon = { Icon(Icons.Outlined.Draw, null) },
+                                        onClick = {
+                                            showInsertMenu = false
+                                            onInsertHandwriting()
                                         }
                                     )
                                     DropdownMenuItem(
@@ -603,6 +697,7 @@ internal fun PageEditorScreen(
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -744,7 +839,13 @@ internal fun PageEditorScreen(
                     modifier = Modifier
                         .widthIn(max = 860.dp)
                         .fillMaxSize()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .graphicsLayer {
+                            scaleX = pageZoomScale
+                            scaleY = pageZoomScale
+                            translationX = pagePanOffset.x
+                            translationY = pagePanOffset.y
+                        },
                     shape = RoundedCornerShape(18.dp),
                     color = paperColor,
                     border = BorderStroke(1.dp, scholarColors.paperBorder),
@@ -759,6 +860,7 @@ internal fun PageEditorScreen(
 
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
+                            userScrollEnabled = !uiState.inkModeEnabled,
                             contentPadding = PaddingValues(
                                 start = if (uiState.paperTemplate == PaperTemplate.RULED) 48.dp else 20.dp,
                                 end = 20.dp,
@@ -800,10 +902,11 @@ internal fun PageEditorScreen(
                                 }
                             }
 
-                            val numberedCounters = computeNumberedListIndices(uiState.blocks)
+                            val flowBlocks = uiState.visibleContentBlocks
+                            val numberedCounters = computeNumberedListIndices(flowBlocks)
 
                             itemsIndexed(
-                                items = uiState.blocks,
+                                items = flowBlocks,
                                 key = { _, item -> item.stableKey }
                             ) { index, block ->
                                 val isFocused = uiState.focusedBlockKey == block.stableKey
@@ -882,6 +985,35 @@ internal fun PageEditorScreen(
                                                     onUpdateAttachmentCaption(block.stableKey, cap)
                                                 }
                                             )
+
+                                            is EditorBlockItem.Handwriting -> HandwritingBlockView(
+                                                block = block,
+                                                isDarkPaper = paperIsDark,
+                                                paperMutedInk = paperMutedInk,
+                                                activeMode = if (uiState.inkModeEnabled) CanvasToolMode.PAN_ZOOM else uiState.activeCanvasTool,
+                                                activePen = uiState.activePenTool,
+                                                activeColorArgb = uiState.activeInkColorArgb,
+                                                activeWidthDp = uiState.activeStrokeWidthDp,
+                                                eraserRadiusDp = uiState.eraserRadiusDp,
+                                                stylusPreferences = uiState.stylusPreferences,
+                                                systemStylusProfile = uiState.systemStylusProfile,
+                                                selectedStrokeIds = uiState.selectedStrokeIdsByKey[block.stableKey].orEmpty(),
+                                                captureTouchInput = !uiState.inkModeEnabled,
+                                                onFocus = { onFocusBlock(block.stableKey, 0, 0) },
+                                                onSelectToolMode = onSelectCanvasTool,
+                                                onSelectPenTool = onSelectPenTool,
+                                                onCommitStroke = { stroke -> onCommitInkStroke(block.stableKey, stroke) },
+                                                onErasePath = { pts, r, whole -> onEraseInkPath(block.stableKey, pts, r, whole) },
+                                                onCompleteLasso = { poly -> onCompleteLasso(block.stableKey, poly) },
+                                                onTransformSelected = { dx, dy, s, a ->
+                                                    onTransformSelectedInk(block.stableKey, dx, dy, s, a)
+                                                },
+                                                onCommitTransform = onCommitInkTransform,
+                                                onDuplicateSelected = { onDuplicateSelectedInk(block.stableKey) },
+                                                onDeleteSelected = { onDeleteSelectedInk(block.stableKey) },
+                                                onClearSelection = { onClearInkSelection(block.stableKey) },
+                                                onBarrelButtonUndo = onUndo
+                                            )
                                         }
 
                                         if (isFocused) {
@@ -904,7 +1036,7 @@ internal fun PageEditorScreen(
                                                         )
                                                     }
                                                 }
-                                                if (index < uiState.blocks.lastIndex) {
+                                                if (index < flowBlocks.lastIndex) {
                                                     IconButton(
                                                         onClick = { onMoveBlockDown(block.stableKey) },
                                                         modifier = Modifier.size(28.dp)
@@ -917,7 +1049,7 @@ internal fun PageEditorScreen(
                                                         )
                                                     }
                                                 }
-                                                if (uiState.blocks.size > 1) {
+                                                if (flowBlocks.size > 1) {
                                                     IconButton(
                                                         onClick = { onDeleteBlock(block.stableKey) },
                                                         modifier = Modifier.size(28.dp)
@@ -936,6 +1068,42 @@ internal fun PageEditorScreen(
                                 }
                             }
                         }
+
+                        // Full-page Goodnotes handwriting ink layer rendered right over the page sheet
+                        val overlayKey = uiState.pageOverlayKey
+                        HandwritingInkCanvas(
+                            strokes = uiState.pageOverlayStrokes,
+                            logicalWidthDp = uiState.pageSize.widthDp,
+                            logicalHeightDp = uiState.pageSize.heightDp,
+                            isDarkPaper = paperIsDark,
+                            activeMode = uiState.activeCanvasTool,
+                            activePen = uiState.activePenTool,
+                            activeColorArgb = uiState.activeInkColorArgb,
+                            activeWidthDp = uiState.activeStrokeWidthDp,
+                            eraserRadiusDp = uiState.eraserRadiusDp,
+                            stylusPreferences = uiState.stylusPreferences,
+                            systemStylusProfile = uiState.systemStylusProfile,
+                            selectedStrokeIds = uiState.selectedStrokeIdsByKey[overlayKey].orEmpty(),
+                            captureTouchInput = uiState.inkModeEnabled,
+                            onCommitStroke = { stroke -> onCommitInkStroke(overlayKey, stroke) },
+                            onErasePath = { pts, r, whole -> onEraseInkPath(overlayKey, pts, r, whole) },
+                            onCompleteLasso = { poly -> onCompleteLasso(overlayKey, poly) },
+                            onTransformSelected = { dx, dy, s, a ->
+                                onTransformSelectedInk(overlayKey, dx, dy, s, a)
+                            },
+                            onCommitTransform = onCommitInkTransform,
+                            onDuplicateSelected = { onDuplicateSelectedInk(overlayKey) },
+                            onDeleteSelected = { onDeleteSelectedInk(overlayKey) },
+                            onClearSelection = { onClearInkSelection(overlayKey) },
+                            onBarrelButtonUndo = onUndo,
+                            onZoomPanChanged = { nextZoom, nextPan ->
+                                pageZoomScale = nextZoom
+                                pagePanOffset = nextPan
+                            },
+                            zoomScale = pageZoomScale,
+                            panOffset = pagePanOffset,
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
                 }
             }
@@ -1422,6 +1590,281 @@ private fun PageSheetBackgroundCanvas(
                     topLeft = Offset(16.dp.toPx(), 16.dp.toPx()),
                     size = androidx.compose.ui.geometry.Size(w - 32.dp.toPx(), h - 32.dp.toPx()),
                     style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InkStylusToolbar(
+    activeMode: CanvasToolMode,
+    activePen: PenToolType,
+    activeColorArgb: Long,
+    activeWidthDp: Float,
+    stylusOnlyMode: Boolean,
+    systemStylusConnected: Boolean,
+    zoomScale: Float,
+    onSelectToolMode: (CanvasToolMode) -> Unit,
+    onSelectPenTool: (PenToolType) -> Unit,
+    onSelectColor: (Long) -> Unit,
+    onSelectWidth: (Float) -> Unit,
+    onToggleStylusOnly: () -> Unit,
+    onResetZoom: () -> Unit
+) {
+    val scholarColors = LocalScholarColors.current
+    val palette = if (activePen == PenToolType.HIGHLIGHTER) {
+        InkColorPalette.highlighterColors
+    } else {
+        InkColorPalette.penColors
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PenToolType.entries.forEach { pen ->
+                val selected = activeMode == CanvasToolMode.PEN && activePen == pen
+                FilterChip(
+                    selected = selected,
+                    onClick = { onSelectPenTool(pen) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = when (pen) {
+                                PenToolType.BALLPOINT -> Icons.Outlined.Edit
+                                PenToolType.FOUNTAIN -> Icons.Outlined.Draw
+                                PenToolType.PENCIL -> Icons.Outlined.Brush
+                                PenToolType.HIGHLIGHTER -> Icons.Outlined.Highlight
+                                PenToolType.SHAPE_PEN -> Icons.Outlined.AutoFixHigh
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    },
+                    label = { Text(pen.displayName, style = MaterialTheme.typography.labelSmall) }
+                )
+            }
+            FilterChip(
+                selected = activeMode == CanvasToolMode.STROKE_ERASER,
+                onClick = { onSelectToolMode(CanvasToolMode.STROKE_ERASER) },
+                leadingIcon = { Icon(Icons.Outlined.AutoFixNormal, null, Modifier.size(15.dp)) },
+                label = { Text("Stroke Erase", style = MaterialTheme.typography.labelSmall) }
+            )
+            FilterChip(
+                selected = activeMode == CanvasToolMode.AREA_ERASER,
+                onClick = { onSelectToolMode(CanvasToolMode.AREA_ERASER) },
+                leadingIcon = { Icon(Icons.Outlined.AutoFixNormal, null, Modifier.size(15.dp)) },
+                label = { Text("Area Erase", style = MaterialTheme.typography.labelSmall) }
+            )
+            FilterChip(
+                selected = activeMode == CanvasToolMode.LASSO_SELECT,
+                onClick = { onSelectToolMode(CanvasToolMode.LASSO_SELECT) },
+                leadingIcon = { Icon(Icons.Outlined.Gesture, null, Modifier.size(15.dp)) },
+                label = { Text("Lasso", style = MaterialTheme.typography.labelSmall) }
+            )
+            FilterChip(
+                selected = activeMode == CanvasToolMode.PAN_ZOOM,
+                onClick = { onSelectToolMode(CanvasToolMode.PAN_ZOOM) },
+                leadingIcon = { Icon(Icons.Outlined.PanTool, null, Modifier.size(15.dp)) },
+                label = { Text("Pan", style = MaterialTheme.typography.labelSmall) }
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            palette.forEach { (name, argb) ->
+                val selected = activeColorArgb == argb
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color(argb))
+                        .border(
+                            width = if (selected) 2.5.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.primary else scholarColors.paperBorder,
+                            shape = CircleShape
+                        )
+                        .clickable { onSelectColor(argb) }
+                )
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+            val widthStops = if (activePen == PenToolType.HIGHLIGHTER) {
+                listOf("S" to 12f, "M" to 18f, "L" to 26f)
+            } else {
+                listOf("Fine" to 1.6f, "Med" to 2.8f, "Bold" to 5.2f)
+            }
+            widthStops.forEach { (label, widthDp) ->
+                val selected = kotlin.math.abs(activeWidthDp - widthDp) < 0.7f
+                AssistChip(
+                    onClick = { onSelectWidth(widthDp) },
+                    label = {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
+                )
+            }
+
+            FilterChip(
+                selected = stylusOnlyMode,
+                onClick = onToggleStylusOnly,
+                leadingIcon = { Icon(Icons.Outlined.TouchApp, null, Modifier.size(15.dp)) },
+                label = {
+                    Text(
+                        text = if (systemStylusConnected) "Stylus Only" else "Finger Pan",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            )
+
+            if (zoomScale > 1.02f) {
+                AssistChip(
+                    onClick = onResetZoom,
+                    label = { Text("${(zoomScale * 100).toInt()}% Reset", style = MaterialTheme.typography.labelSmall) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HandwritingBlockView(
+    block: EditorBlockItem.Handwriting,
+    isDarkPaper: Boolean,
+    paperMutedInk: Color,
+    activeMode: CanvasToolMode,
+    activePen: PenToolType,
+    activeColorArgb: Long,
+    activeWidthDp: Float,
+    eraserRadiusDp: Float,
+    stylusPreferences: StylusPreferences,
+    systemStylusProfile: SystemStylusProfile,
+    selectedStrokeIds: Set<String>,
+    captureTouchInput: Boolean,
+    onFocus: () -> Unit,
+    onSelectToolMode: (CanvasToolMode) -> Unit,
+    onSelectPenTool: (PenToolType) -> Unit,
+    onCommitStroke: (InkStroke) -> Unit,
+    onErasePath: (List<InkPoint>, Float, Boolean) -> Unit,
+    onCompleteLasso: (List<InkPoint>) -> Unit,
+    onTransformSelected: (Float, Float, Float, Float) -> Unit,
+    onCommitTransform: () -> Unit,
+    onDuplicateSelected: () -> Unit,
+    onDeleteSelected: () -> Unit,
+    onClearSelection: () -> Unit,
+    onBarrelButtonUndo: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onFocus() },
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, paperMutedInk.copy(alpha = 0.35f)),
+        color = Color.Transparent
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Handwriting Canvas • ${block.payload.strokes.size} strokes",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = paperMutedInk
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = {
+                            onFocus()
+                            onSelectPenTool(activePen)
+                        },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    ) {
+                        Text(activePen.displayName, style = MaterialTheme.typography.labelSmall)
+                    }
+                    TextButton(
+                        onClick = {
+                            onFocus()
+                            onSelectToolMode(
+                                if (activeMode == CanvasToolMode.STROKE_ERASER) CanvasToolMode.PEN
+                                else CanvasToolMode.STROKE_ERASER
+                            )
+                        },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    ) {
+                        Text(
+                            text = if (activeMode == CanvasToolMode.STROKE_ERASER) "Erasing" else "Erase",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            onFocus()
+                            onSelectToolMode(
+                                if (activeMode == CanvasToolMode.LASSO_SELECT) CanvasToolMode.PEN
+                                else CanvasToolMode.LASSO_SELECT
+                            )
+                        },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    ) {
+                        Text(
+                            text = if (activeMode == CanvasToolMode.LASSO_SELECT) "Lasso On" else "Lasso",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = paperMutedInk.copy(alpha = 0.2f))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(block.payload.canvasHeightDp.coerceIn(200f, 420f).dp)
+            ) {
+                HandwritingInkCanvas(
+                    strokes = block.payload.strokes,
+                    logicalWidthDp = block.payload.canvasWidthDp,
+                    logicalHeightDp = block.payload.canvasHeightDp,
+                    isDarkPaper = isDarkPaper,
+                    activeMode = activeMode,
+                    activePen = activePen,
+                    activeColorArgb = activeColorArgb,
+                    activeWidthDp = activeWidthDp,
+                    eraserRadiusDp = eraserRadiusDp,
+                    stylusPreferences = stylusPreferences,
+                    systemStylusProfile = systemStylusProfile,
+                    selectedStrokeIds = selectedStrokeIds,
+                    captureTouchInput = captureTouchInput,
+                    onCommitStroke = onCommitStroke,
+                    onErasePath = onErasePath,
+                    onCompleteLasso = onCompleteLasso,
+                    onTransformSelected = onTransformSelected,
+                    onCommitTransform = onCommitTransform,
+                    onDuplicateSelected = onDuplicateSelected,
+                    onDeleteSelected = onDeleteSelected,
+                    onClearSelection = onClearSelection,
+                    onBarrelButtonUndo = onBarrelButtonUndo,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }

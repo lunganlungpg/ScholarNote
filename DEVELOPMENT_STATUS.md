@@ -1,6 +1,6 @@
 # ScholarNote Development Status
 
-Last updated: Milestone 3 Complete (`v0.4.0-note-editor`)
+Last updated: Milestone 4 Complete (`v0.5.0-handwriting-engine`)
 
 This file tracks verified, tested implementation progress vs. planned future milestones. Unimplemented features are never presented as active.
 
@@ -29,14 +29,19 @@ This file tracks verified, tested implementation progress vs. planned future mil
 - [x] Paper template (`Blank`, `Ruled`, `Dotted`, `Grid`, `Cornell`, `Music`, `Math Graph`, `Custom`) & paper tint background live switching inside the editor
 - [x] Undo/Redo history stack (`maxEntries = 50`), 700ms debounced Room transactional auto-save, atomic local crash-recovery draft snapshots (`filesDir/scholarnote/drafts/`), and in-page search with match highlighting & navigation
 
+### Milestone 4 — Goodnotes-Style Handwriting & Stylus Canvas (`v0.5.0-handwriting-engine`)
+- [x] Domain ink vector models (`InkPoint`, `InkStroke`, `HandwritingBlockPayload`) and pure `InkGeometryOps` + `ShapeRecognizer` in `:core:model`
+- [x] Android system stylus inspection (`SystemStylusSettingsInspector` reading `stylus_handwriting_enabled`, `stylus_pointer_icon_enabled`, `RoleManager.ROLE_NOTES`, and `InputDevice` pressure/tilt capabilities) + persisted DataStore `StylusPreferences` in Settings & Editor
+- [x] 5 Pen engines (`Ballpoint`, `Fountain`, `Pencil`, `Highlighter`, `Shape Pen` with line/arrow/circle/rectangle/triangle auto-snap), Stroke & Segment/Area Erasers, and Lasso Select/Move/Scale/Rotate/Duplicate/Delete handles
+- [x] Offscreen `InkBitmapCache` compositing committed ink strokes smoothly under live strokes, supporting both full-page ink overlay (with pan/zoom) and inline `Handwriting Canvas` blocks
+
 ---
 
 ## Upcoming Milestones (Prompt v2.0 Roadmap)
 
 | Milestone | Scope | Status |
 |---|---|---|
-| Milestone 4 | Goodnotes-Style Handwriting & Stylus Canvas (5 pens, lasso, eraser, caching, templates) | Next |
-| Milestone 5 | Offline Mathematical Equation & LaTeX Editor (`huarangmeng/latex` MIT native Compose) + Symbol Keyboard | Planned |
+| Milestone 5 | Offline Mathematical Equation & LaTeX Editor (`huarangmeng/latex` MIT native Compose) + Symbol Keyboard | Next |
 | Milestone 6 | Validated Advanced Statistics & Research Tables Workspace | Planned |
 | Milestone 7 | Physics, Chemistry, Biology, Engineering, Agriculture Tools & Graphing Engine | Planned |
 | Milestone 8 | PDF Research Workspace (view, highlight, ink annotations, bookmarks, export) | Planned |

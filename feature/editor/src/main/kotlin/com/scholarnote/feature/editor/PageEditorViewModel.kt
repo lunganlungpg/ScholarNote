@@ -3,18 +3,29 @@ package com.scholarnote.feature.editor
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.scholarnote.core.data.repository.PreferencesRepository
 import com.scholarnote.core.data.repository.ScholarRepository
+import com.scholarnote.core.data.stylus.StylusSettingsGateway
 import com.scholarnote.core.model.AttachmentBlockPayload
+import com.scholarnote.core.model.CanvasToolMode
 import com.scholarnote.core.model.ContentBlockType
 import com.scholarnote.core.model.EquationBlockPayload
+import com.scholarnote.core.model.HandwritingBlockPayload
+import com.scholarnote.core.model.InkColorPalette
+import com.scholarnote.core.model.InkGeometryOps
+import com.scholarnote.core.model.InkPoint
+import com.scholarnote.core.model.InkStroke
 import com.scholarnote.core.model.PageDraftSnapshot
 import com.scholarnote.core.model.PageSizePreset
 import com.scholarnote.core.model.PaperTemplate
 import com.scholarnote.core.model.ParagraphAlignment
+import com.scholarnote.core.model.PenToolType
 import com.scholarnote.core.model.RichSpanOps
 import com.scholarnote.core.model.RichTextBlockPayload
 import com.scholarnote.core.model.SaveStatus
 import com.scholarnote.core.model.ScholarPage
+import com.scholarnote.core.model.StylusPreferences
+import com.scholarnote.core.model.SystemStylusProfile
 import com.scholarnote.core.model.TableBlockPayload
 import com.scholarnote.core.model.TextBlockStyle
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -53,17 +64,43 @@ data class PageEditorUiState(
     val searchQuery: String = "",
     val matchedBlockKeys: List<String> = emptyList(),
     val activeMatchIndex: Int = 0,
-    val recoverableDraft: PageDraftSnapshot? = null
+    val recoverableDraft: PageDraftSnapshot? = null,
+    val inkModeEnabled: Boolean = false,
+    val activeCanvasTool: CanvasToolMode = CanvasToolMode.PEN,
+    val activePenTool: PenToolType = PenToolType.FOUNTAIN,
+    val activeInkColorArgb: Long = InkColorPalette.penColors.first().second,
+    val activeStrokeWidthDp: Float = PenToolType.FOUNTAIN.defaultWidthDp,
+    val eraserRadiusDp: Float = 16f,
+    val stylusPreferences: StylusPreferences = StylusPreferences(),
+    val systemStylusProfile: SystemStylusProfile = SystemStylusProfile(),
+    val selectedStrokeIdsByKey: Map<String, Set<String>> = emptyMap()
 ) {
     val focusedRichTextBlock: EditorBlockItem.RichText?
         get() = blocks.firstOrNull { it.stableKey == focusedBlockKey } as? EditorBlockItem.RichText
+
+    val pageOverlayKey: String
+        get() = "${PAGE_INK_OVERLAY_KEY}_$pageId"
+
+    val pageOverlayStrokes: List<InkStroke>
+        get() = (blocks.firstOrNull {
+            it is EditorBlockItem.Handwriting &&
+                (it.payload.isPageOverlay || it.stableKey == pageOverlayKey)
+        } as? EditorBlockItem.Handwriting)?.payload?.strokes ?: emptyList()
+
+    val visibleContentBlocks: List<EditorBlockItem>
+        get() = blocks.filterNot {
+            it is EditorBlockItem.Handwriting &&
+                (it.payload.isPageOverlay || it.stableKey == pageOverlayKey)
+        }
 }
 
 @OptIn(FlowPreview::class)
 @HiltViewModel
 class PageEditorViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val scholarRepository: ScholarRepository
+    private val scholarRepository: ScholarRepository,
+    private val preferencesRepository: PreferencesRepository,
+    private val stylusSettingsGateway: StylusSettingsGateway
 ) : ViewModel() {
 
     private val pageId: Long = savedStateHandle.get<Long>("pageId")
@@ -73,6 +110,8 @@ class PageEditorViewModel @Inject constructor(
     private val historyStack = EditorHistoryStack()
     private val autoSaveSignal = MutableStateFlow(0L)
     private var lastTextCheckpointTimeMs = 0L
+    private var preTransformSnapshot: EditorDocumentSnapshot? = null
+    private var stylusDefaultsApplied = false
 
     private val _uiState = MutableStateFlow(PageEditorUiState(pageId = pageId))
     val uiState: StateFlow<PageEditorUiState> = _uiState.asStateFlow()
@@ -80,6 +119,32 @@ class PageEditorViewModel @Inject constructor(
     init {
         loadInitialPage()
         observeAutoSaveDebounce()
+        observeStylusSettings()
+    }
+
+    private fun observeStylusSettings() {
+        viewModelScope.launch {
+            preferencesRepository.preferences.collect { prefs ->
+                _uiState.update { state ->
+                    if (!stylusDefaultsApplied) {
+                        stylusDefaultsApplied = true
+                        state.copy(
+                            stylusPreferences = prefs.stylus,
+                            activePenTool = prefs.stylus.defaultPenTool,
+                            activeInkColorArgb = prefs.stylus.defaultInkColorArgb,
+                            activeStrokeWidthDp = prefs.stylus.defaultStrokeWidthDp
+                        )
+                    } else {
+                        state.copy(stylusPreferences = prefs.stylus)
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            stylusSettingsGateway.observeProfile().collect { profile ->
+                _uiState.update { it.copy(systemStylusProfile = profile) }
+            }
+        }
     }
 
     private fun loadInitialPage() {
@@ -526,6 +591,258 @@ class PageEditorViewModel @Inject constructor(
         )
     }
 
+    fun insertHandwritingBlock() {
+        val newKey = UUID.randomUUID().toString()
+        val pageSize = _uiState.value.pageSize
+        insertBlockAfterFocused(
+            EditorBlockItem.Handwriting(
+                stableKey = newKey,
+                blockType = ContentBlockType.HANDWRITING,
+                payload = HandwritingBlockPayload(
+                    canvasWidthDp = pageSize.widthDp,
+                    canvasHeightDp = 320f,
+                    isPageOverlay = false,
+                    strokes = emptyList()
+                )
+            )
+        )
+    }
+
+    fun setInkModeEnabled(enabled: Boolean) {
+        _uiState.update {
+            it.copy(
+                inkModeEnabled = enabled,
+                selectedStrokeIdsByKey = if (enabled) it.selectedStrokeIdsByKey else emptyMap()
+            )
+        }
+    }
+
+    fun selectCanvasTool(mode: CanvasToolMode) {
+        _uiState.update {
+            it.copy(
+                activeCanvasTool = mode,
+                selectedStrokeIdsByKey = if (mode == CanvasToolMode.LASSO_SELECT) {
+                    it.selectedStrokeIdsByKey
+                } else {
+                    emptyMap()
+                }
+            )
+        }
+    }
+
+    fun selectPenTool(tool: PenToolType) {
+        _uiState.update { state ->
+            val updatedColor = if (tool == PenToolType.HIGHLIGHTER &&
+                InkColorPalette.penColors.any { it.second == state.activeInkColorArgb }
+            ) {
+                InkColorPalette.highlighterColors.first().second
+            } else if (tool != PenToolType.HIGHLIGHTER &&
+                InkColorPalette.highlighterColors.any { it.second == state.activeInkColorArgb }
+            ) {
+                InkColorPalette.penColors.first().second
+            } else {
+                state.activeInkColorArgb
+            }
+            state.copy(
+                activeCanvasTool = CanvasToolMode.PEN,
+                activePenTool = tool,
+                activeStrokeWidthDp = tool.defaultWidthDp,
+                activeInkColorArgb = updatedColor,
+                selectedStrokeIdsByKey = emptyMap()
+            )
+        }
+    }
+
+    fun setInkColor(colorArgb: Long) {
+        val selectedMap = _uiState.value.selectedStrokeIdsByKey
+        if (selectedMap.isNotEmpty() && _uiState.value.activeCanvasTool == CanvasToolMode.LASSO_SELECT) {
+            selectedMap.forEach { (blockKey, ids) ->
+                if (ids.isNotEmpty()) {
+                    mutateHandwritingStrokes(blockKey, recordHistory = true) { strokes ->
+                        strokes.map { stroke ->
+                            if (stroke.id in ids) stroke.copy(colorArgb = colorArgb) else stroke
+                        }
+                    }
+                }
+            }
+        }
+        _uiState.update { it.copy(activeInkColorArgb = colorArgb) }
+    }
+
+    fun setStrokeWidthDp(widthDp: Float) {
+        val pen = _uiState.value.activePenTool
+        _uiState.update {
+            it.copy(activeStrokeWidthDp = widthDp.coerceIn(pen.minWidthDp, pen.maxWidthDp))
+        }
+    }
+
+    fun toggleStylusOnlyMode() {
+        viewModelScope.launch {
+            preferencesRepository.updateStylusPreferences { it.copy(stylusOnlyMode = !it.stylusOnlyMode) }
+        }
+    }
+
+    fun commitInkStroke(targetBlockKey: String, stroke: InkStroke) {
+        mutateHandwritingStrokes(targetBlockKey, recordHistory = true) { strokes ->
+            strokes + stroke
+        }
+    }
+
+    fun eraseInkAt(
+        targetBlockKey: String,
+        eraserPath: List<InkPoint>,
+        eraserRadiusDp: Float,
+        wholeStroke: Boolean
+    ) {
+        if (eraserPath.isEmpty()) return
+        mutateHandwritingStrokes(
+            targetBlockKey = targetBlockKey,
+            recordHistory = true,
+            coalesceMs = 450L
+        ) { strokes ->
+            if (wholeStroke) {
+                InkGeometryOps.eraseWholeStrokes(strokes, eraserPath, eraserRadiusDp)
+            } else {
+                InkGeometryOps.eraseStrokeSegments(strokes, eraserPath, eraserRadiusDp)
+            }
+        }
+    }
+
+    fun completeLassoSelection(targetBlockKey: String, lassoPolygon: List<InkPoint>) {
+        val targetStrokes = strokesForTarget(targetBlockKey)
+        val selected = InkGeometryOps.selectStrokeIdsByLasso(targetStrokes, lassoPolygon)
+        _uiState.update { state ->
+            val updated = state.selectedStrokeIdsByKey.toMutableMap()
+            if (selected.isEmpty()) updated.remove(targetBlockKey) else updated[targetBlockKey] = selected
+            state.copy(selectedStrokeIdsByKey = updated)
+        }
+    }
+
+    fun clearInkSelection(targetBlockKey: String? = null) {
+        _uiState.update { state ->
+            if (targetBlockKey == null) {
+                state.copy(selectedStrokeIdsByKey = emptyMap())
+            } else {
+                state.copy(selectedStrokeIdsByKey = state.selectedStrokeIdsByKey - targetBlockKey)
+            }
+        }
+    }
+
+    fun transformSelectedInk(
+        targetBlockKey: String,
+        dx: Float,
+        dy: Float,
+        scale: Float,
+        angleRadians: Float
+    ) {
+        val selectedIds = _uiState.value.selectedStrokeIdsByKey[targetBlockKey] ?: return
+        if (selectedIds.isEmpty()) return
+        if (preTransformSnapshot == null) {
+            preTransformSnapshot = currentSnapshot()
+        }
+        mutateHandwritingStrokes(targetBlockKey, recordHistory = false) { strokes ->
+            val bounds = InkGeometryOps.boundsOfStrokes(strokes.filter { it.id in selectedIds })
+                ?: return@mutateHandwritingStrokes strokes
+            var next = strokes
+            if (dx != 0f || dy != 0f) {
+                next = InkGeometryOps.translateStrokes(next, selectedIds, dx, dy)
+            }
+            if (scale != 1f) {
+                next = InkGeometryOps.scaleStrokes(next, selectedIds, bounds.centerX, bounds.centerY, scale)
+            }
+            if (angleRadians != 0f) {
+                next = InkGeometryOps.rotateStrokes(next, selectedIds, bounds.centerX, bounds.centerY, angleRadians)
+            }
+            next
+        }
+    }
+
+    fun commitInkTransform() {
+        val pre = preTransformSnapshot ?: return
+        preTransformSnapshot = null
+        val cur = currentSnapshot()
+        if (pre != cur) {
+            historyStack.pushUndoCheckpoint(pre)
+            _uiState.update {
+                it.copy(
+                    canUndo = historyStack.canUndo,
+                    canRedo = historyStack.canRedo
+                )
+            }
+        }
+    }
+
+    fun duplicateSelectedInk(targetBlockKey: String) {
+        val selectedIds = _uiState.value.selectedStrokeIdsByKey[targetBlockKey] ?: return
+        if (selectedIds.isEmpty()) return
+        val newSelection = linkedSetOf<String>()
+        mutateHandwritingStrokes(targetBlockKey, recordHistory = true) { strokes ->
+            val duplicates = strokes
+                .filter { it.id in selectedIds }
+                .map { stroke ->
+                    val dupId = UUID.randomUUID().toString()
+                    newSelection.add(dupId)
+                    InkGeometryOps.translateStrokes(listOf(stroke.copy(id = dupId)), setOf(dupId), 18f, 18f).first()
+                }
+            strokes + duplicates
+        }
+        _uiState.update { state ->
+            state.copy(selectedStrokeIdsByKey = state.selectedStrokeIdsByKey + (targetBlockKey to newSelection))
+        }
+    }
+
+    fun deleteSelectedInk(targetBlockKey: String) {
+        val selectedIds = _uiState.value.selectedStrokeIdsByKey[targetBlockKey] ?: return
+        if (selectedIds.isEmpty()) return
+        mutateHandwritingStrokes(targetBlockKey, recordHistory = true) { strokes ->
+            strokes.filterNot { it.id in selectedIds }
+        }
+        clearInkSelection(targetBlockKey)
+    }
+
+    private fun strokesForTarget(targetBlockKey: String): List<InkStroke> {
+        val block = _uiState.value.blocks.firstOrNull { it.stableKey == targetBlockKey }
+            as? EditorBlockItem.Handwriting ?: return emptyList()
+        return block.payload.strokes
+    }
+
+    private fun mutateHandwritingStrokes(
+        targetBlockKey: String,
+        recordHistory: Boolean,
+        coalesceMs: Long = 0L,
+        transform: (List<InkStroke>) -> List<InkStroke>
+    ) {
+        mutateDocument(recordHistory = recordHistory, coalesceTextMs = coalesceMs) { snap ->
+            val existingIdx = snap.blocks.indexOfFirst { it.stableKey == targetBlockKey }
+            if (existingIdx >= 0) {
+                val updatedBlocks = snap.blocks.mapIndexed { idx, block ->
+                    if (idx == existingIdx && block is EditorBlockItem.Handwriting) {
+                        val updatedStrokes = transform(block.payload.strokes)
+                        block.copy(payload = block.payload.copy(strokes = updatedStrokes))
+                    } else {
+                        block
+                    }
+                }
+                snap.copy(blocks = updatedBlocks)
+            } else {
+                val pageSize = _uiState.value.pageSize
+                val initialStrokes = transform(emptyList())
+                val isOverlay = targetBlockKey.startsWith(PAGE_INK_OVERLAY_KEY)
+                val newBlock = EditorBlockItem.Handwriting(
+                    stableKey = targetBlockKey,
+                    blockType = ContentBlockType.HANDWRITING,
+                    payload = HandwritingBlockPayload(
+                        canvasWidthDp = pageSize.widthDp,
+                        canvasHeightDp = pageSize.heightDp,
+                        isPageOverlay = isOverlay,
+                        strokes = initialStrokes
+                    )
+                )
+                snap.copy(blocks = listOf(newBlock) + snap.blocks)
+            }
+        }
+    }
+
     fun importAttachmentFromUri(uriString: String, isImage: Boolean) {
         viewModelScope.launch {
             val imported = scholarRepository.importUriAttachment(
@@ -564,37 +881,49 @@ class PageEditorViewModel @Inject constructor(
     }
 
     fun moveBlockUp(stableKey: String) {
-        val list = _uiState.value.blocks
-        val idx = list.indexOfFirst { it.stableKey == stableKey }
-        if (idx <= 0) return
+        val visible = _uiState.value.visibleContentBlocks
+        val visIdx = visible.indexOfFirst { it.stableKey == stableKey }
+        if (visIdx <= 0) return
+        val prevKey = visible[visIdx - 1].stableKey
         mutateDocument(recordHistory = true) { snap ->
             val mutable = snap.blocks.toMutableList()
-            val item = mutable.removeAt(idx)
-            mutable.add(idx - 1, item)
+            val idxA = mutable.indexOfFirst { it.stableKey == stableKey }
+            val idxB = mutable.indexOfFirst { it.stableKey == prevKey }
+            if (idxA >= 0 && idxB >= 0) {
+                val tmp = mutable[idxA]
+                mutable[idxA] = mutable[idxB]
+                mutable[idxB] = tmp
+            }
             snap.copy(blocks = mutable)
         }
     }
 
     fun moveBlockDown(stableKey: String) {
-        val list = _uiState.value.blocks
-        val idx = list.indexOfFirst { it.stableKey == stableKey }
-        if (idx < 0 || idx >= list.lastIndex) return
+        val visible = _uiState.value.visibleContentBlocks
+        val visIdx = visible.indexOfFirst { it.stableKey == stableKey }
+        if (visIdx < 0 || visIdx >= visible.lastIndex) return
+        val nextKey = visible[visIdx + 1].stableKey
         mutateDocument(recordHistory = true) { snap ->
             val mutable = snap.blocks.toMutableList()
-            val item = mutable.removeAt(idx)
-            mutable.add(idx + 1, item)
+            val idxA = mutable.indexOfFirst { it.stableKey == stableKey }
+            val idxB = mutable.indexOfFirst { it.stableKey == nextKey }
+            if (idxA >= 0 && idxB >= 0) {
+                val tmp = mutable[idxA]
+                mutable[idxA] = mutable[idxB]
+                mutable[idxB] = tmp
+            }
             snap.copy(blocks = mutable)
         }
     }
 
     fun deleteBlock(stableKey: String) {
-        if (_uiState.value.blocks.size <= 1) return
+        if (_uiState.value.visibleContentBlocks.size <= 1) return
         mutateDocument(recordHistory = true) { snap ->
             val remaining = snap.blocks.filterNot { it.stableKey == stableKey }
             snap.copy(blocks = remaining)
         }
         if (_uiState.value.focusedBlockKey == stableKey) {
-            _uiState.update { it.copy(focusedBlockKey = it.blocks.firstOrNull()?.stableKey) }
+            _uiState.update { it.copy(focusedBlockKey = it.visibleContentBlocks.firstOrNull()?.stableKey) }
         }
     }
 

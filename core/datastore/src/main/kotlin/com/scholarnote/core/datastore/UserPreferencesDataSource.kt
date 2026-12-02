@@ -6,11 +6,16 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.scholarnote.core.model.AccentPreset
 import com.scholarnote.core.model.PaperTemplate
+import com.scholarnote.core.model.PenToolType
+import com.scholarnote.core.model.StylusButtonAction
+import com.scholarnote.core.model.StylusPreferences
 import com.scholarnote.core.model.ThemeMode
 import com.scholarnote.core.model.UserPreferences
 import dagger.Module
@@ -43,6 +48,15 @@ class UserPreferencesDataSource @Inject constructor(
         val APP_LOCK = booleanPreferencesKey("app_lock_enabled")
         val CLOUD_SYNC_OPT_IN = booleanPreferencesKey("cloud_sync_opt_in")
         val AI_OPT_IN = booleanPreferencesKey("ai_assistant_opt_in")
+        val STYLUS_ONLY_MODE = booleanPreferencesKey("stylus_only_mode")
+        val STYLUS_PALM_REJECTION = booleanPreferencesKey("stylus_palm_rejection")
+        val STYLUS_RESPECT_SYSTEM = booleanPreferencesKey("stylus_respect_system")
+        val STYLUS_PRESSURE_SENSITIVITY = booleanPreferencesKey("stylus_pressure_sensitivity")
+        val STYLUS_TILT_SHADING = booleanPreferencesKey("stylus_tilt_shading")
+        val STYLUS_BUTTON_ACTION = stringPreferencesKey("stylus_button_action")
+        val STYLUS_DEFAULT_PEN = stringPreferencesKey("stylus_default_pen")
+        val STYLUS_DEFAULT_WIDTH = floatPreferencesKey("stylus_default_width")
+        val STYLUS_DEFAULT_COLOR = longPreferencesKey("stylus_default_color")
     }
 
     val preferences: Flow<UserPreferences> = dataStore.data
@@ -63,7 +77,18 @@ class UserPreferencesDataSource @Inject constructor(
                     .sorted(),
                 appLockEnabled = p[Keys.APP_LOCK] ?: false,
                 cloudSyncOptIn = p[Keys.CLOUD_SYNC_OPT_IN] ?: false,
-                aiAssistantOptIn = p[Keys.AI_OPT_IN] ?: false
+                aiAssistantOptIn = p[Keys.AI_OPT_IN] ?: false,
+                stylus = StylusPreferences(
+                    stylusOnlyMode = p[Keys.STYLUS_ONLY_MODE] ?: false,
+                    palmRejectionEnabled = p[Keys.STYLUS_PALM_REJECTION] ?: true,
+                    respectSystemStylusSettings = p[Keys.STYLUS_RESPECT_SYSTEM] ?: true,
+                    pressureSensitivityEnabled = p[Keys.STYLUS_PRESSURE_SENSITIVITY] ?: true,
+                    tiltShadingEnabled = p[Keys.STYLUS_TILT_SHADING] ?: true,
+                    stylusButtonAction = StylusButtonAction.fromNameOrDefault(p[Keys.STYLUS_BUTTON_ACTION]),
+                    defaultPenTool = PenToolType.fromNameOrDefault(p[Keys.STYLUS_DEFAULT_PEN]),
+                    defaultStrokeWidthDp = p[Keys.STYLUS_DEFAULT_WIDTH] ?: 2.8f,
+                    defaultInkColorArgb = p[Keys.STYLUS_DEFAULT_COLOR] ?: 0xFF151922
+                )
             )
         }
 
@@ -107,6 +132,32 @@ class UserPreferencesDataSource @Inject constructor(
 
     suspend fun setAiOptIn(enabled: Boolean) {
         dataStore.edit { it[Keys.AI_OPT_IN] = enabled }
+    }
+
+    suspend fun updateStylusPreferences(transform: (StylusPreferences) -> StylusPreferences) {
+        dataStore.edit { prefs ->
+            val current = StylusPreferences(
+                stylusOnlyMode = prefs[Keys.STYLUS_ONLY_MODE] ?: false,
+                palmRejectionEnabled = prefs[Keys.STYLUS_PALM_REJECTION] ?: true,
+                respectSystemStylusSettings = prefs[Keys.STYLUS_RESPECT_SYSTEM] ?: true,
+                pressureSensitivityEnabled = prefs[Keys.STYLUS_PRESSURE_SENSITIVITY] ?: true,
+                tiltShadingEnabled = prefs[Keys.STYLUS_TILT_SHADING] ?: true,
+                stylusButtonAction = StylusButtonAction.fromNameOrDefault(prefs[Keys.STYLUS_BUTTON_ACTION]),
+                defaultPenTool = PenToolType.fromNameOrDefault(prefs[Keys.STYLUS_DEFAULT_PEN]),
+                defaultStrokeWidthDp = prefs[Keys.STYLUS_DEFAULT_WIDTH] ?: 2.8f,
+                defaultInkColorArgb = prefs[Keys.STYLUS_DEFAULT_COLOR] ?: 0xFF151922
+            )
+            val updated = transform(current)
+            prefs[Keys.STYLUS_ONLY_MODE] = updated.stylusOnlyMode
+            prefs[Keys.STYLUS_PALM_REJECTION] = updated.palmRejectionEnabled
+            prefs[Keys.STYLUS_RESPECT_SYSTEM] = updated.respectSystemStylusSettings
+            prefs[Keys.STYLUS_PRESSURE_SENSITIVITY] = updated.pressureSensitivityEnabled
+            prefs[Keys.STYLUS_TILT_SHADING] = updated.tiltShadingEnabled
+            prefs[Keys.STYLUS_BUTTON_ACTION] = updated.stylusButtonAction.name
+            prefs[Keys.STYLUS_DEFAULT_PEN] = updated.defaultPenTool.name
+            prefs[Keys.STYLUS_DEFAULT_WIDTH] = updated.defaultStrokeWidthDp
+            prefs[Keys.STYLUS_DEFAULT_COLOR] = updated.defaultInkColorArgb
+        }
     }
 }
 

@@ -1,25 +1,36 @@
 package com.scholarnote.feature.editor
 
 import androidx.lifecycle.SavedStateHandle
+import com.scholarnote.core.data.repository.PreferencesRepository
 import com.scholarnote.core.data.repository.ScholarRepository
+import com.scholarnote.core.data.stylus.StylusSettingsGateway
 import com.scholarnote.core.model.AcademicSubject
+import com.scholarnote.core.model.AccentPreset
+import com.scholarnote.core.model.CanvasToolMode
 import com.scholarnote.core.model.ContentBlock
 import com.scholarnote.core.model.ContentBlockDraft
 import com.scholarnote.core.model.ContentBlockType
 import com.scholarnote.core.model.CoverStyle
 import com.scholarnote.core.model.Folder
 import com.scholarnote.core.model.GlobalSearchResults
+import com.scholarnote.core.model.InkPoint
+import com.scholarnote.core.model.InkStroke
 import com.scholarnote.core.model.NoteItem
 import com.scholarnote.core.model.Notebook
 import com.scholarnote.core.model.PageDraftSnapshot
 import com.scholarnote.core.model.PageSizePreset
 import com.scholarnote.core.model.PaperTemplate
+import com.scholarnote.core.model.PenToolType
 import com.scholarnote.core.model.RichSpanOps
 import com.scholarnote.core.model.SaveStatus
 import com.scholarnote.core.model.ScholarPage
 import com.scholarnote.core.model.Section
 import com.scholarnote.core.model.StorageSummary
+import com.scholarnote.core.model.StylusPreferences
+import com.scholarnote.core.model.SystemStylusProfile
 import com.scholarnote.core.model.Tag
+import com.scholarnote.core.model.ThemeMode
+import com.scholarnote.core.model.UserPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -59,7 +70,9 @@ class PageEditorViewModelTest {
         val repo = FakeEditorRepository()
         val vm = PageEditorViewModel(
             savedStateHandle = SavedStateHandle(mapOf("pageId" to 10L)),
-            scholarRepository = repo
+            scholarRepository = repo,
+            preferencesRepository = FakePreferencesRepository(),
+            stylusSettingsGateway = FakeStylusSettingsGateway()
         )
         runCurrent()
 
@@ -107,7 +120,9 @@ class PageEditorViewModelTest {
         )
         val vm = PageEditorViewModel(
             savedStateHandle = SavedStateHandle(mapOf("pageId" to 10L)),
-            scholarRepository = repo
+            scholarRepository = repo,
+            preferencesRepository = FakePreferencesRepository(),
+            stylusSettingsGateway = FakeStylusSettingsGateway()
         )
         runCurrent()
 
@@ -131,6 +146,109 @@ class PageEditorViewModelTest {
 
         advanceUntilIdle()
     }
+
+    @Test
+    fun `handwriting overlay commits strokes erases segments lasso transforms and saves to Room`() = runTest {
+        val repo = FakeEditorRepository()
+        val prefsRepo = FakePreferencesRepository(
+            UserPreferences(
+                stylus = StylusPreferences(
+                    stylusOnlyMode = true,
+                    defaultPenTool = PenToolType.BALLPOINT,
+                    defaultStrokeWidthDp = 3.0f
+                )
+            )
+        )
+        val stylusGateway = FakeStylusSettingsGateway(
+            SystemStylusProfile(
+                systemHandwritingEnabled = true,
+                connectedStylusNames = listOf("USIScribe Pen"),
+                supportsHardwarePressure = true
+            )
+        )
+        val vm = PageEditorViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("pageId" to 10L)),
+            scholarRepository = repo,
+            preferencesRepository = prefsRepo,
+            stylusSettingsGateway = stylusGateway
+        )
+        runCurrent()
+
+        assertTrue(vm.uiState.value.stylusPreferences.stylusOnlyMode)
+        assertEquals(PenToolType.BALLPOINT, vm.uiState.value.activePenTool)
+        assertTrue(vm.uiState.value.systemStylusProfile.hasActiveStylusHardware)
+
+        vm.setInkModeEnabled(true)
+        val overlayKey = vm.uiState.value.pageOverlayKey
+        val stroke1 = InkStroke(
+            id = "stroke_1",
+            toolType = PenToolType.FOUNTAIN,
+            points = listOf(InkPoint(30f, 30f), InkPoint(60f, 30f), InkPoint(90f, 30f))
+        )
+        val stroke2 = InkStroke(
+            id = "stroke_2",
+            toolType = PenToolType.PENCIL,
+            points = listOf(InkPoint(240f, 240f), InkPoint(280f, 240f))
+        )
+
+        vm.commitInkStroke(overlayKey, stroke1)
+        vm.commitInkStroke(overlayKey, stroke2)
+        assertEquals(2, vm.uiState.value.pageOverlayStrokes.size)
+
+        // Lasso select stroke1 only, translate it, then duplicate it
+        vm.selectCanvasTool(CanvasToolMode.LASSO_SELECT)
+        vm.completeLassoSelection(
+            overlayKey,
+            listOf(InkPoint(10f, 10f), InkPoint(110f, 10f), InkPoint(110f, 60f), InkPoint(10f, 60f))
+        )
+        assertEquals(setOf("stroke_1"), vm.uiState.value.selectedStrokeIdsByKey[overlayKey])
+
+        vm.transformSelectedInk(overlayKey, dx = 20f, dy = 15f, scale = 1f, angleRadians = 0f)
+        vm.commitInkTransform()
+        val movedStroke = vm.uiState.value.pageOverlayStrokes.first { it.id == "stroke_1" }
+        assertEquals(50f, movedStroke.points.first().x, 0.01f)
+
+        vm.duplicateSelectedInk(overlayKey)
+        assertEquals(3, vm.uiState.value.pageOverlayStrokes.size)
+
+        // Undo removes duplicate, Redo brings it back
+        vm.undo()
+        assertEquals(2, vm.uiState.value.pageOverlayStrokes.size)
+        vm.redo()
+        assertEquals(3, vm.uiState.value.pageOverlayStrokes.size)
+
+        advanceTimeBy(750L)
+        runCurrent()
+        assertEquals(SaveStatus.SAVED, vm.uiState.value.saveStatus)
+        assertTrue(repo.savedBlocks.any { it.blockType == ContentBlockType.HANDWRITING })
+    }
+}
+
+private class FakePreferencesRepository(
+    initial: UserPreferences = UserPreferences()
+) : PreferencesRepository {
+    private val flow = MutableStateFlow(initial)
+    override val preferences: Flow<UserPreferences> = flow
+    override suspend fun setThemeMode(mode: ThemeMode) {}
+    override suspend fun setAccentPreset(preset: AccentPreset) {}
+    override suspend fun setOnboardingCompleted(completed: Boolean) {}
+    override suspend fun setResearcherName(name: String) {}
+    override suspend fun setDefaultPaperTemplate(template: PaperTemplate) {}
+    override suspend fun addRecentSearch(query: String) {}
+    override suspend fun clearRecentSearches() {}
+    override suspend fun setCloudSyncOptIn(enabled: Boolean) {}
+    override suspend fun setAiOptIn(enabled: Boolean) {}
+    override suspend fun updateStylusPreferences(transform: (StylusPreferences) -> StylusPreferences) {
+        flow.value = flow.value.copy(stylus = transform(flow.value.stylus))
+    }
+}
+
+private class FakeStylusSettingsGateway(
+    profile: SystemStylusProfile = SystemStylusProfile()
+) : StylusSettingsGateway {
+    private val flow = MutableStateFlow(profile)
+    override fun currentProfile(): SystemStylusProfile = flow.value
+    override fun observeProfile(): Flow<SystemStylusProfile> = flow
 }
 
 private class FakeEditorRepository(

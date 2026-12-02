@@ -4,11 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.scholarnote.core.data.repository.PreferencesRepository
 import com.scholarnote.core.data.repository.ScholarRepository
+import com.scholarnote.core.data.stylus.StylusSettingsGateway
 import com.scholarnote.core.data.sync.OptionalSyncGateway
 import com.scholarnote.core.data.sync.SyncStatus
 import com.scholarnote.core.model.AccentPreset
 import com.scholarnote.core.model.PaperTemplate
+import com.scholarnote.core.model.PenToolType
 import com.scholarnote.core.model.StorageSummary
+import com.scholarnote.core.model.StylusButtonAction
+import com.scholarnote.core.model.StylusPreferences
+import com.scholarnote.core.model.SystemStylusProfile
 import com.scholarnote.core.model.ThemeMode
 import com.scholarnote.core.model.UserPreferences
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,24 +34,28 @@ data class SettingsUiState(
         noteCount = 0,
         folderCount = 0
     ),
-    val syncStatus: SyncStatus = SyncStatus()
+    val syncStatus: SyncStatus = SyncStatus(),
+    val systemStylusProfile: SystemStylusProfile = SystemStylusProfile()
 )
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     scholarRepository: ScholarRepository,
-    private val syncGateway: OptionalSyncGateway
+    private val syncGateway: OptionalSyncGateway,
+    stylusSettingsGateway: StylusSettingsGateway
 ) : ViewModel() {
 
     val uiState: StateFlow<SettingsUiState> = combine(
         preferencesRepository.preferences,
-        scholarRepository.observeStorageSummary()
-    ) { prefs, storage ->
+        scholarRepository.observeStorageSummary(),
+        stylusSettingsGateway.observeProfile()
+    ) { prefs, storage, stylusProfile ->
         SettingsUiState(
             preferences = prefs,
             storageSummary = storage,
-            syncStatus = syncGateway.currentStatus(prefs.cloudSyncOptIn)
+            syncStatus = syncGateway.currentStatus(prefs.cloudSyncOptIn),
+            systemStylusProfile = stylusProfile
         )
     }.stateIn(
         scope = viewModelScope,
@@ -96,5 +105,19 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             preferencesRepository.setOnboardingCompleted(false)
         }
+    }
+
+    fun updateStylusPreferences(transform: (StylusPreferences) -> StylusPreferences) {
+        viewModelScope.launch {
+            preferencesRepository.updateStylusPreferences(transform)
+        }
+    }
+
+    fun setDefaultPenTool(tool: PenToolType) {
+        updateStylusPreferences { it.copy(defaultPenTool = tool, defaultStrokeWidthDp = tool.defaultWidthDp) }
+    }
+
+    fun setStylusButtonAction(action: StylusButtonAction) {
+        updateStylusPreferences { it.copy(stylusButtonAction = action) }
     }
 }

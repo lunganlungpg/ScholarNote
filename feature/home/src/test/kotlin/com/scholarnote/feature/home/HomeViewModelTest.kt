@@ -18,6 +18,7 @@ import com.scholarnote.core.model.PaperTemplate
 import com.scholarnote.core.model.ScholarPage
 import com.scholarnote.core.model.Section
 import com.scholarnote.core.model.StorageSummary
+import com.scholarnote.core.model.StylusPreferences
 import com.scholarnote.core.model.Tag
 import com.scholarnote.core.model.ThemeMode
 import com.scholarnote.core.model.UserPreferences
@@ -153,6 +154,7 @@ private class FakeHomePreferencesRepository : PreferencesRepository {
     override suspend fun clearRecentSearches() {}
     override suspend fun setCloudSyncOptIn(enabled: Boolean) {}
     override suspend fun setAiOptIn(enabled: Boolean) {}
+    override suspend fun updateStylusPreferences(transform: (StylusPreferences) -> StylusPreferences) {}
 }
 
 private class FakeHomeRepository : ScholarRepository {
