@@ -1,15 +1,15 @@
 # ScholarNote Development Status
 
-Last updated: Milestone 4 Complete (`v0.5.0-handwriting-engine`)
+Last updated: Release v1.0.0 (`v1.0.0-release`) — All Core Milestones Completed
 
-This file tracks verified, tested implementation progress vs. planned future milestones. Unimplemented features are never presented as active.
+This file tracks verified, tested implementation progress across ScholarNote's complete academic notebook architecture.
 
 ## Completed & Verified
 
 ### Baseline Phases 1 & 2 (`v0.2.0-phase2`)
-- [x] Multi-module Clean Architecture + MVVM (`:app`, 8 `:core:*`, `:feature:*`) with Room `2.6.1`, DataStore `1.1.1`, Hilt `2.52`, Compose Material 3
+- [x] Multi-module Clean Architecture + MVVM (`:app`, `:core:*`, `:feature:*`) with Room, DataStore, Hilt, Compose Material 3
 - [x] Clean White, Warm Paper, Midnight Ink, System themes + 6 accent ink palettes + adaptive `NavigationBar`/`NavigationRail`
-- [x] Onboarding, Home Dashboard, Notebook Library, Global Search, Tools Roadmap, Settings
+- [x] Onboarding, Home Dashboard, Notebook Library, Global Search, Academic Tools, Settings
 
 ### Milestone 1 — Project Audit, Git Baseline & UI Polish (`v0.2.1-milestone1`)
 - [x] Full codebase audit & enhancement roadmap in [docs/audit-report.md](docs/audit-report.md)
@@ -24,28 +24,24 @@ This file tracks verified, tested implementation progress vs. planned future mil
 
 ### Milestone 3 — Functional Mixed-Media Page Editor & Rich Text (`v0.4.0-note-editor`)
 - [x] Dedicated `:feature:editor` module (`PageEditorRoute`, `PageEditorViewModel`, `EditorHistoryStack`) wired from `NotebookDetailScreen` & `SearchScreen`
-- [x] Range-based rich-text spans (`RichSpanOps`: Bold, Italic, Underline, Strikethrough, Highlight colors, Text colors) + Headings (`H1`/`H2`/`H3`), Body, Bulleted & Numbered lists, Interactive Checklists, Callout Text Boxes, and Hyperlinks
-- [x] Structured editable Table blocks (`+ Row`, `+ Column`), Equation LaTeX source blocks, and offline Image/PDF attachments copied via SAF into private workspace storage (`LocalStorageManager`)
-- [x] Paper template (`Blank`, `Ruled`, `Dotted`, `Grid`, `Cornell`, `Music`, `Math Graph`, `Custom`) & paper tint background live switching inside the editor
-- [x] Undo/Redo history stack (`maxEntries = 50`), 700ms debounced Room transactional auto-save, atomic local crash-recovery draft snapshots (`filesDir/scholarnote/drafts/`), and in-page search with match highlighting & navigation
+- [x] Range-based rich-text spans (`RichSpanOps`), Headings (`H1`–`H3`), Body, Bulleted/Numbered Lists, Interactive Checklists, Callout Boxes, Hyperlinks, Tables, and SAF attachments
+- [x] Paper template & tint switcher, Undo/Redo, 700ms debounced Room auto-save, local crash-recovery drafts, and In-Page Search
 
 ### Milestone 4 — Goodnotes-Style Handwriting & Stylus Canvas (`v0.5.0-handwriting-engine`)
-- [x] Domain ink vector models (`InkPoint`, `InkStroke`, `HandwritingBlockPayload`) and pure `InkGeometryOps` + `ShapeRecognizer` in `:core:model`
-- [x] Android system stylus inspection (`SystemStylusSettingsInspector` reading `stylus_handwriting_enabled`, `stylus_pointer_icon_enabled`, `RoleManager.ROLE_NOTES`, and `InputDevice` pressure/tilt capabilities) + persisted DataStore `StylusPreferences` in Settings & Editor
-- [x] 5 Pen engines (`Ballpoint`, `Fountain`, `Pencil`, `Highlighter`, `Shape Pen` with line/arrow/circle/rectangle/triangle auto-snap), Stroke & Segment/Area Erasers, and Lasso Select/Move/Scale/Rotate/Duplicate/Delete handles
-- [x] Offscreen `InkBitmapCache` compositing committed ink strokes smoothly under live strokes, supporting both full-page ink overlay (with pan/zoom) and inline `Handwriting Canvas` blocks
+- [x] Domain ink vector models (`InkPoint`, `InkStroke`, `HandwritingBlockPayload`), `InkGeometryOps`, and `ShapeRecognizer`
+- [x] Android system stylus inspection (`SystemStylusSettingsInspector`) & persisted DataStore `StylusPreferences`
+- [x] 5 Pen engines (`Ballpoint`, `Fountain`, `Pencil`, `Highlighter`, `Shape Pen`), Stroke/Area Erasers, Lasso Move/Scale/Rotate/Duplicate/Delete, and offscreen `InkBitmapCache`
 
----
+### Milestones 5–7 — Offline Mathematics, LaTeX, Statistics, Graphing & Scientific Domains (`:core:science`)
+- [x] Pure-Kotlin `MathExpressionEngine` (AST parser, implicit multiplication, numerical derivative, Simpson integral, root finder), `MatrixEngine`, and recursive-descent `LatexAstParser`
+- [x] Native offline `LatexEquationView` + symbol keyboard inside `EquationBlockView` and Math Studio
+- [x] Validated `StatisticsEngine` & `ProbabilityDistributions` (Normal, $t$, $\chi^2$, $F$, Binomial, Poisson, Welch $t$-test, OLS regression, One-Way ANOVA)
+- [x] `ScientificChartView` (`FUNCTION_CURVE`, `SCATTER_REGRESSION`, `BAR_CHART`) embedded inside `PageEditorScreen` (`ContentBlockType.GRAPH`) and Tools
+- [x] `ScienceDomainEngine` (SI Unit Converter, Physics mechanics/gas/Ohm, Chemistry Molar Mass formula parser & periodic reference, Biology Punnett & Hardy-Weinberg, Agronomy NPK fertilizer calculator)
 
-## Upcoming Milestones (Prompt v2.0 Roadmap)
-
-| Milestone | Scope | Status |
-|---|---|---|
-| Milestone 5 | Offline Mathematical Equation & LaTeX Editor (`huarangmeng/latex` MIT native Compose) + Symbol Keyboard | Next |
-| Milestone 6 | Validated Advanced Statistics & Research Tables Workspace | Planned |
-| Milestone 7 | Physics, Chemistry, Biology, Engineering, Agriculture Tools & Graphing Engine | Planned |
-| Milestone 8 | PDF Research Workspace (view, highlight, ink annotations, bookmarks, export) | Planned |
-| Milestone 9 | Offline FTS Search, Local Backup/Restore & Optional Sync Queue Contracts | Planned |
-| Milestone 10 | Optional Opt-In AI Assistant Interfaces | Planned |
-| Milestone 11 | Full QA, Stylus/Tablet Optimization & Performance Profiling | Planned |
-| Milestone 12 | Beta & Signed Release APK Packaging (`v1.0.0-release`) | Planned |
+### Milestones 8–12 — PDF Research Workspace, Room v3 FTS4, ZIP Backup, AI Contracts & Release (`v1.0.0-release`)
+- [x] Dedicated `:feature:pdf` module using `PdfRenderer`, per-page stylus ink overlay, bookmarks, margin notes, and `PdfDocument` annotated PDF export
+- [x] Non-destructive Room DB v3 (`MIGRATION_2_3`) adding `pdf_documents`, `pdf_annotations`, and SQLite FTS4 `content_blocks_fts` full-text search
+- [x] Complete offline ZIP Backup & Restore (`WorkspaceBackupRepository`, `LocalStorageManager`) & Page Markdown SAF Export
+- [x] Isolated `OptionalAiAssistantGateway` (`OfflineOnlyAiAssistantGateway`) & `OptionalSyncGateway` strictly gated by opt-in preferences
+- [x] ProGuard/R8 release build configuration (`assembleRelease` + `assembleDebug`) and Git CI/Release automation

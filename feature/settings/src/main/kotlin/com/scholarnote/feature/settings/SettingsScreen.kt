@@ -2,6 +2,8 @@ package com.scholarnote.feature.settings
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -74,6 +76,8 @@ fun SettingsRoute(
         onUpdateStylus = viewModel::updateStylusPreferences,
         onDefaultPenSelected = viewModel::setDefaultPenTool,
         onStylusButtonActionSelected = viewModel::setStylusButtonAction,
+        onExportBackupUri = viewModel::exportWorkspaceBackup,
+        onImportBackupUri = viewModel::importWorkspaceBackup,
         onCloudSyncOptInChanged = viewModel::setCloudSyncOptIn,
         onAiOptInChanged = viewModel::setAiOptIn,
         onReopenWelcomeSetup = {
@@ -94,6 +98,8 @@ internal fun SettingsScreen(
     onUpdateStylus: ((StylusPreferences) -> StylusPreferences) -> Unit,
     onDefaultPenSelected: (PenToolType) -> Unit,
     onStylusButtonActionSelected: (StylusButtonAction) -> Unit,
+    onExportBackupUri: (String) -> Unit,
+    onImportBackupUri: (String) -> Unit,
     onCloudSyncOptInChanged: (Boolean) -> Unit,
     onAiOptInChanged: (Boolean) -> Unit,
     onReopenWelcomeSetup: () -> Unit,
@@ -103,6 +109,17 @@ internal fun SettingsScreen(
     val context = LocalContext.current
     val prefs = uiState.preferences
     var nameDraft by remember(prefs.researcherName) { mutableStateOf(prefs.researcherName) }
+
+    val backupExporter = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        uri?.let { onExportBackupUri(it.toString()) }
+    }
+    val backupImporter = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { onImportBackupUri(it.toString()) }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -368,6 +385,37 @@ internal fun SettingsScreen(
         }
 
         item {
+            SettingsCard(title = "Offline Backup & Restore (ZIP)") {
+                Text(
+                    text = "Export a complete portable ZIP archive of all notebooks, pages, content blocks, tags, attachments, and research PDFs via Android Storage Access Framework.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scholarColors.mutedInk
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        enabled = !uiState.backupBusy,
+                        onClick = { backupExporter.launch("scholarnote_backup.zip") }
+                    ) {
+                        Text("Export Backup (.zip)")
+                    }
+                    OutlinedButton(
+                        enabled = !uiState.backupBusy,
+                        onClick = { backupImporter.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
+                    ) {
+                        Text("Restore Backup")
+                    }
+                }
+                uiState.backupMessage?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        item {
             SettingsCard(title = "Offline Privacy & Optional Modules") {
                 ToggleSettingRow(
                     title = "Optional Cloud Backup Opt-In",
@@ -377,7 +425,7 @@ internal fun SettingsScreen(
                 )
                 ToggleSettingRow(
                     title = "Optional AI Study Assistant Opt-In",
-                    subtitle = "Disabled by default. Reserved for explicit opt-in assistance in Phase 10.",
+                    subtitle = "Disabled by default. When enabled, unlocks local offline study outline synthesis without requiring cloud APIs.",
                     checked = prefs.aiAssistantOptIn,
                     onCheckedChange = onAiOptInChanged
                 )
@@ -387,13 +435,13 @@ internal fun SettingsScreen(
         item {
             SettingsCard(title = "Workspace Build Info") {
                 Text(
-                    text = "ScholarNote v0.5.0-handwriting-engine (Offline-First Architecture)",
+                    text = "ScholarNote v1.0.0-release (Offline-First Architecture)",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = scholarColors.inkPrimary
                 )
                 Text(
-                    text = "Active: Room v2 Sections/Pages/Blocks, Rich Text Editor, & Goodnotes-Style Stylus Ink Engine with System Stylus Integration.",
+                    text = "Complete Academic Suite: Room v3 FTS4 Hierarchy, Rich Text & Graph Blocks, Goodnotes Stylus Ink Engine, Offline Math/LaTeX/Statistics/Science Workspaces, PDF Annotation, & ZIP Backup.",
                     style = MaterialTheme.typography.bodySmall,
                     color = scholarColors.mutedInk
                 )

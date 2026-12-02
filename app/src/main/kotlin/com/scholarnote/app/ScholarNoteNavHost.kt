@@ -43,6 +43,7 @@ import com.scholarnote.feature.editor.PageEditorRoute
 import com.scholarnote.feature.home.HomeRoute
 import com.scholarnote.feature.notebooks.NotebookDetailRoute
 import com.scholarnote.feature.notebooks.NotebooksRoute
+import com.scholarnote.feature.pdf.PdfWorkspaceRoute
 import com.scholarnote.feature.search.SearchRoute
 import com.scholarnote.feature.settings.SettingsRoute
 import com.scholarnote.feature.tools.ToolsRoute
@@ -55,6 +56,7 @@ private object Destinations {
     const val SETTINGS = "settings"
     const val NOTEBOOK_DETAIL = "notebook/{notebookId}"
     const val PAGE_EDITOR = "page/{pageId}"
+    const val PDF_WORKSPACE = "pdf_workspace"
 
     fun notebookDetail(notebookId: Long): String = "notebook/$notebookId"
     fun pageEditor(pageId: Long): String = "page/$pageId"
@@ -110,7 +112,8 @@ fun ScholarNoteApp(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val isDetailRoute = currentDestination?.route == Destinations.NOTEBOOK_DETAIL ||
-        currentDestination?.route == Destinations.PAGE_EDITOR
+        currentDestination?.route == Destinations.PAGE_EDITOR ||
+        currentDestination?.route == Destinations.PDF_WORKSPACE
     val showTopLevelNav = onboardingCompleted && !isDetailRoute
     val scholarColors = LocalScholarColors.current
 
@@ -223,7 +226,16 @@ fun ScholarNoteApp(
                         )
                     }
                     composable(Destinations.TOOLS) {
-                        ToolsRoute()
+                        ToolsRoute(
+                            onOpenPdfWorkspace = {
+                                navController.navigate(Destinations.PDF_WORKSPACE)
+                            }
+                        )
+                    }
+                    composable(Destinations.PDF_WORKSPACE) {
+                        PdfWorkspaceRoute(
+                            onBack = { navController.popBackStack() }
+                        )
                     }
                     composable(Destinations.SETTINGS) {
                         SettingsRoute(

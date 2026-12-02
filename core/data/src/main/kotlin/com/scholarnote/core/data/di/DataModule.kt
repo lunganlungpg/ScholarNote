@@ -1,9 +1,15 @@
 package com.scholarnote.core.data.di
 
+import com.scholarnote.core.data.ai.OfflineOnlyAiAssistantGateway
+import com.scholarnote.core.data.ai.OptionalAiAssistantGateway
+import com.scholarnote.core.data.repository.DefaultPdfRepository
 import com.scholarnote.core.data.repository.DefaultPreferencesRepository
+import com.scholarnote.core.data.repository.DefaultWorkspaceBackupRepository
 import com.scholarnote.core.data.repository.OfflineFirstScholarRepository
+import com.scholarnote.core.data.repository.PdfRepository
 import com.scholarnote.core.data.repository.PreferencesRepository
 import com.scholarnote.core.data.repository.ScholarRepository
+import com.scholarnote.core.data.repository.WorkspaceBackupRepository
 import com.scholarnote.core.data.stylus.StylusSettingsGateway
 import com.scholarnote.core.data.stylus.SystemStylusSettingsInspector
 import com.scholarnote.core.data.sync.OfflineOnlySyncGateway
@@ -36,4 +42,19 @@ abstract class DataModule {
     abstract fun bindStylusSettingsGateway(
         impl: SystemStylusSettingsInspector
     ): StylusSettingsGateway
+
+    @Binds
+    abstract fun bindPdfRepository(
+        impl: DefaultPdfRepository
+    ): PdfRepository
+
+    @Binds
+    abstract fun bindWorkspaceBackupRepository(
+        impl: DefaultWorkspaceBackupRepository
+    ): WorkspaceBackupRepository
+
+    @Binds
+    abstract fun bindOptionalAiAssistantGateway(
+        impl: OfflineOnlyAiAssistantGateway
+    ): OptionalAiAssistantGateway
 }

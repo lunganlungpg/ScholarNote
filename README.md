@@ -2,21 +2,19 @@
 
 An offline-first Android academic digital notebook built with Kotlin, Jetpack Compose, Material 3, Hilt, Room, and DataStore, inspired by clean academic stationery and engineered for university students, researchers, mathematicians, statisticians, scientists, and engineers.
 
-> **Current Stage:** Phases 1 & 2 Complete (`v0.2.0-phase2`). See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for verified capabilities vs. upcoming milestones.
+> **Current Version:** `1.0.0-release` (`v1.0.0-release`). Complete offline-first academic notebook, stylus ink engine, LaTeX math, statistics, scientific graphing, domain tools, and PDF research workspace. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for verified module details.
 
 ---
 
-## Implemented Features (Phases 1 & 2)
+## Implemented Features
 
-- **Multi-Module Clean Architecture + MVVM** across `:app`, `:core:*`, and `:feature:*`
-- **Offline-First Local Persistence** via Room Database (`folders`, `notebooks`, `notes` with reactive `Flow` queries and foreign-key integrity) and DataStore Preferences
-- **First-Launch Academic Onboarding** with optional one-tap starter workspace generation persisted locally in Room
-- **Goodnotes-Inspired Dashboard (`Home`)** featuring greeting header, subject discipline filter chips, Quick Create menu, Recent Notebooks shelf, Favorite Notebooks, Pinned Notes, Recently Opened Notes, and local Storage Overview
-- **Notebook Library (`Notebooks`)** supporting custom covers (6 styles + 8 colors), 7 academic paper template previews (`Blank`, `Ruled`, `Dotted`, `Grid`, `Cornell`, `Music`, `Math Graph`), hierarchical folders and nested subfolders with breadcrumb navigation, duplicate, reorder, rename, archive/restore, and delete with confirmation
-- **Notebook Binder View (`NotebookDetail`)** displaying persistent metadata, paper preview, and note sections
-- **Global Search (`Search`)** across notebooks, notes, folders, and disciplines with saved recent searches
-- **Appearance & Preferences (`Settings`)** supporting live **Clean White (Light)**, **Warm Paper**, **Midnight Ink (Dark)**, and **System** themes, 6 accent ink palettes, default paper selection, storage metrics, and explicit opt-in switches for reserved Phase 10 features
-- **Adaptive Phone & Tablet Layout** switching cleanly between bottom `NavigationBar` and tablet `NavigationRail`
+- **Multi-Module Clean Architecture + MVVM** across `:app`, 9 `:core:*` modules (including pure-JVM `:core:science` & `:core:model`), and 7 `:feature:*` modules
+- **Offline-First Room v3 + FTS4 Persistence** (`folders`, `notebooks`, `sections`, `pages`, `content_blocks`, `content_blocks_fts`, `tags`, `pdf_documents`, `pdf_annotations`) + DataStore Preferences
+- **Goodnotes-Style Ink & Stylus Canvas** supporting 5 pen engines (Ballpoint, Fountain, Pencil, Highlighter, Shape Auto-Snap), Stroke & Area Erasers, Lasso Move/Scale/Rotate/Duplicate/Delete, offscreen bitmap stroke caching, and live Android system stylus inspection
+- **Mixed-Media Page Editor** with range-based rich text, checklists, callout boxes, editable tables, live rendered LaTeX equations with symbol keyboard, embedded scientific graphs, SAF image/file attachments, paper templates/tints, Undo/Redo, 700ms auto-save, crash draft recovery, and Markdown SAF export
+- **Offline Mathematics, Statistics & Science Hub (`Tools`)** covering symbolic/numerical calculus, matrices, LaTeX typesetting, Normal/t/Chi-Square/F/Binomial/Poisson distributions, Welch t-test, OLS linear regression, ANOVA, SI units, Chemistry Molar Mass/pH, Biology Punnett/Hardy-Weinberg, and Agronomy NPK blend planning
+- **Offline PDF Research Workspace (`:feature:pdf`)** using Android `PdfRenderer`, per-page stylus ink & highlight overlays, bookmarks, margin notes, and `PdfDocument` export
+- **Workspace ZIP Backup & Restore**, Trash recovery, adaptive Phone/Tablet `NavigationBar`/`NavigationRail`, and 4 paper themes (`Light`, `Warm Paper`, `Dark`, `System`) + 6 accent ink palettes
 
 ---
 

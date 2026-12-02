@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.scholarnote.core.data.repository.PreferencesRepository
 import com.scholarnote.core.data.repository.ScholarRepository
+import com.scholarnote.core.data.repository.WorkspaceBackupRepository
 import com.scholarnote.core.data.stylus.StylusSettingsGateway
 import com.scholarnote.core.data.sync.OptionalSyncGateway
 import com.scholarnote.core.data.sync.SyncStatus
@@ -18,10 +19,12 @@ import com.scholarnote.core.model.ThemeMode
 import com.scholarnote.core.model.UserPreferences
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class SettingsUiState(
@@ -35,7 +38,9 @@ data class SettingsUiState(
         folderCount = 0
     ),
     val syncStatus: SyncStatus = SyncStatus(),
-    val systemStylusProfile: SystemStylusProfile = SystemStylusProfile()
+    val systemStylusProfile: SystemStylusProfile = SystemStylusProfile(),
+    val backupBusy: Boolean = false,
+    val backupMessage: String? = null
 )
 
 @HiltViewModel
@@ -43,19 +48,25 @@ class SettingsViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     scholarRepository: ScholarRepository,
     private val syncGateway: OptionalSyncGateway,
-    stylusSettingsGateway: StylusSettingsGateway
+    stylusSettingsGateway: StylusSettingsGateway,
+    private val backupRepository: WorkspaceBackupRepository
 ) : ViewModel() {
+
+    private val backupStatus = MutableStateFlow<Pair<Boolean, String?>>(false to null)
 
     val uiState: StateFlow<SettingsUiState> = combine(
         preferencesRepository.preferences,
         scholarRepository.observeStorageSummary(),
-        stylusSettingsGateway.observeProfile()
-    ) { prefs, storage, stylusProfile ->
+        stylusSettingsGateway.observeProfile(),
+        backupStatus
+    ) { prefs, storage, stylusProfile, (busy, msg) ->
         SettingsUiState(
             preferences = prefs,
             storageSummary = storage,
             syncStatus = syncGateway.currentStatus(prefs.cloudSyncOptIn),
-            systemStylusProfile = stylusProfile
+            systemStylusProfile = stylusProfile,
+            backupBusy = busy,
+            backupMessage = msg
         )
     }.stateIn(
         scope = viewModelScope,
@@ -119,5 +130,31 @@ class SettingsViewModel @Inject constructor(
 
     fun setStylusButtonAction(action: StylusButtonAction) {
         updateStylusPreferences { it.copy(stylusButtonAction = action) }
+    }
+
+    fun exportWorkspaceBackup(destUriString: String) {
+        viewModelScope.launch {
+            backupStatus.value = true to "Creating offline ZIP backup..."
+            val msg = runCatching {
+                val res = backupRepository.exportBackupToUri(destUriString, "1.0.0-release")
+                "Backup saved: ${res.notebookCount} notebooks, ${res.pageCount} pages (${res.entriesCount} archive entries)."
+            }.getOrElse { err ->
+                "Backup failed: ${err.message}"
+            }
+            backupStatus.value = false to msg
+        }
+    }
+
+    fun importWorkspaceBackup(srcUriString: String) {
+        viewModelScope.launch {
+            backupStatus.value = true to "Restoring workspace backup..."
+            val msg = runCatching {
+                val res = backupRepository.importBackupFromUri(srcUriString)
+                "Restored ${res.notebookCount} notebooks & ${res.pageCount} pages into workspace."
+            }.getOrElse { err ->
+                "Restore failed: ${err.message}"
+            }
+            backupStatus.value = false to msg
+        }
     }
 }

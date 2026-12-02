@@ -8,6 +8,9 @@ import com.scholarnote.core.model.PageDraftSnapshot
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -36,9 +39,17 @@ class LocalStorageManager @Inject constructor(
         get() = File(context.filesDir, "scholarnote")
 
     suspend fun ensureWorkspaceDirectories(): Unit = withContext(ioDispatcher) {
-        listOf("notebooks", "attachments", "exports", "backups", "thumbnails", "drafts").forEach { sub ->
+        listOf("notebooks", "attachments", "pdfs", "exports", "backups", "thumbnails", "drafts").forEach { sub ->
             File(workspaceRoot, sub).mkdirs()
         }
+    }
+
+    fun resolveWorkspaceFile(relativePath: String): File {
+        val clean = relativePath.trimStart('/', '\\')
+        val candidate = File(workspaceRoot, clean).canonicalFile
+        val rootCanonical = workspaceRoot.canonicalFile
+        require(candidate.path.startsWith(rootCanonical.path)) { "Invalid workspace path" }
+        return candidate
     }
 
     suspend fun measureDiskUsage(dbName: String): DiskUsageSnapshot = withContext(ioDispatcher) {
@@ -103,6 +114,80 @@ class LocalStorageManager @Inject constructor(
             } ?: return@withContext null
             "attachments/$fileName" to resolvedName
         }.getOrNull()
+    }
+
+    suspend fun importPdfFile(
+        uriString: String,
+        fallbackTitle: String
+    ): Pair<String, String>? = withContext(ioDispatcher) {
+        ensureWorkspaceDirectories()
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return@withContext null
+        val resolvedName = queryDisplayName(uri) ?: fallbackTitle.ifBlank { "ResearchPaper.pdf" }
+        val sanitized = resolvedName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val fileName = "${UUID.randomUUID().toString().take(8)}_$sanitized"
+        val destFile = File(File(workspaceRoot, "pdfs"), fileName)
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                destFile.outputStream().use { output -> input.copyTo(output) }
+            } ?: return@withContext null
+            "pdfs/$fileName" to resolvedName.removeSuffix(".pdf")
+        }.getOrNull()
+    }
+
+    suspend fun exportWorkspaceZipToUri(
+        destUriString: String,
+        manifestJson: String
+    ): Int = withContext(ioDispatcher) {
+        ensureWorkspaceDirectories()
+        val uri = Uri.parse(destUriString)
+        var fileCount = 0
+        context.contentResolver.openOutputStream(uri)?.use { out ->
+            ZipOutputStream(out.buffered()).use { zip ->
+                zip.putNextEntry(ZipEntry("manifest.json"))
+                zip.write(manifestJson.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+                fileCount += 1
+
+                listOf("attachments", "pdfs").forEach { folder ->
+                    val dir = File(workspaceRoot, folder)
+                    dir.listFiles()?.filter { it.isFile }?.forEach { file ->
+                        zip.putNextEntry(ZipEntry("$folder/${file.name}"))
+                        file.inputStream().use { it.copyTo(zip) }
+                        zip.closeEntry()
+                        fileCount += 1
+                    }
+                }
+            }
+        } ?: error("Unable to open destination URI for backup")
+        fileCount
+    }
+
+    suspend fun importWorkspaceZipFromUri(srcUriString: String): String = withContext(ioDispatcher) {
+        ensureWorkspaceDirectories()
+        val uri = Uri.parse(srcUriString)
+        var manifestJson: String? = null
+        val rootCanonical = workspaceRoot.canonicalFile
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            ZipInputStream(input.buffered()).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    if (!entry.isDirectory) {
+                        if (entry.name == "manifest.json") {
+                            manifestJson = zip.readBytes().toString(Charsets.UTF_8)
+                        } else if (entry.name.startsWith("attachments/") || entry.name.startsWith("pdfs/")) {
+                            val target = File(workspaceRoot, entry.name).canonicalFile
+                            if (target.path.startsWith(rootCanonical.path)) {
+                                target.parentFile?.mkdirs()
+                                target.outputStream().use { zip.copyTo(it) }
+                            }
+                        }
+                    }
+                    zip.closeEntry()
+                    entry = zip.nextEntry
+                }
+            }
+        } ?: error("Unable to open backup URI")
+        manifestJson ?: error("Backup archive missing manifest.json")
     }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {

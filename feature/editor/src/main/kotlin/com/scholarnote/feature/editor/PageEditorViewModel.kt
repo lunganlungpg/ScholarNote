@@ -10,6 +10,7 @@ import com.scholarnote.core.model.AttachmentBlockPayload
 import com.scholarnote.core.model.CanvasToolMode
 import com.scholarnote.core.model.ContentBlockType
 import com.scholarnote.core.model.EquationBlockPayload
+import com.scholarnote.core.model.GraphBlockPayload
 import com.scholarnote.core.model.HandwritingBlockPayload
 import com.scholarnote.core.model.InkColorPalette
 import com.scholarnote.core.model.InkGeometryOps
@@ -552,6 +553,20 @@ class PageEditorViewModel @Inject constructor(
         }
     }
 
+    fun updateGraph(stableKey: String, payload: GraphBlockPayload) {
+        mutateDocument(recordHistory = true, coalesceTextMs = 500L) { snap ->
+            snap.copy(
+                blocks = snap.blocks.map { block ->
+                    if (block is EditorBlockItem.Graph && block.stableKey == stableKey) {
+                        block.copy(payload = payload)
+                    } else {
+                        block
+                    }
+                }
+            )
+        }
+    }
+
     fun insertRichTextBlock(style: TextBlockStyle = TextBlockStyle.BODY) {
         val newKey = UUID.randomUUID().toString()
         val initialPayload = if (style == TextBlockStyle.CHECKLIST) {
@@ -604,6 +619,16 @@ class PageEditorViewModel @Inject constructor(
                     isPageOverlay = false,
                     strokes = emptyList()
                 )
+            )
+        )
+    }
+
+    fun insertGraphBlock() {
+        val newKey = UUID.randomUUID().toString()
+        insertBlockAfterFocused(
+            EditorBlockItem.Graph(
+                stableKey = newKey,
+                payload = GraphBlockPayload()
             )
         )
     }

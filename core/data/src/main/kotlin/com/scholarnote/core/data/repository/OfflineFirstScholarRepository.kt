@@ -154,6 +154,10 @@ class OfflineFirstScholarRepository @Inject constructor(
 
     override fun searchGlobal(query: String): Flow<GlobalSearchResults> {
         val q = query.trim()
+        val ftsTokens = q.split(Regex("\\s+"))
+            .map { it.replace(Regex("[^A-Za-z0-9]"), "") }
+            .filter { it.isNotEmpty() }
+            .joinToString(" ") { "$it*" }
         return combine(
             notebookDao.searchNotebooks(q),
             noteDao.searchNotes(q),
@@ -161,13 +165,25 @@ class OfflineFirstScholarRepository @Inject constructor(
             sectionDao.searchSections(q),
             pageDao.searchPages(q)
         ) { notebooks, notes, folders, sections, pages ->
+            val ftsPageIds = if (ftsTokens.isNotBlank()) {
+                runCatching { contentBlockDao.searchPageIdsFts(ftsTokens) }
+                    .getOrDefault(emptyList())
+                    .toSet()
+            } else {
+                emptySet()
+            }
+            val orderedPages = if (ftsPageIds.isEmpty()) {
+                pages
+            } else {
+                pages.sortedByDescending { it.id in ftsPageIds }
+            }
             GlobalSearchResults(
                 query = q,
                 notebooks = notebooks.map { it.toModel() },
                 notes = notes.map { it.toModel() },
                 folders = folders.map { it.toModel() },
                 sections = sections.map { it.toModel() },
-                pages = pages.map { it.toModel() }
+                pages = orderedPages.map { it.toModel() }
             )
         }
     }

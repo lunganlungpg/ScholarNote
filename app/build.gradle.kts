@@ -14,8 +14,8 @@ android {
         applicationId = "com.scholarnote.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.5.0-handwriting-engine"
+        versionCode = 5
+        versionName = "1.0.0-release"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -70,6 +70,7 @@ dependencies {
     implementation(project(":feature:home"))
     implementation(project(":feature:notebooks"))
     implementation(project(":feature:editor"))
+    implementation(project(":feature:pdf"))
     implementation(project(":feature:search"))
     implementation(project(":feature:tools"))
     implementation(project(":feature:settings"))

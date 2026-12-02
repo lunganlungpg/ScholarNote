@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.0-release] - Milestones 5–12: Final Academic Suite, PDF Workspace, FTS4, Backup & Release
+
+### Added
+- New `:core:science` pure-Kotlin module housing `MathExpressionEngine` (AST parser, derivatives, integrals, root finder), `MatrixEngine`, `LatexAstParser`, `ProbabilityDistributions` (Normal, $t$, $\chi^2$, $F$, Binomial, Poisson), `StatisticsEngine` (Descriptive, Welch $t$-test, OLS Linear Regression, One-Way ANOVA, Chi-Square), and `ScienceDomainEngine` (SI units, Physics, Chemistry Molar Mass/pH/Periodic Table, Genetics Punnett/Hardy-Weinberg, Agronomy NPK).
+- Offline native Compose `LatexEquationView` & `ScientificChartView` (`FUNCTION_CURVE`, `SCATTER_REGRESSION`, `BAR_CHART`) shared across `EquationBlockView` / `GraphBlockView` in `:feature:editor` and the upgraded tabbed Academic Tools (`Math & LaTeX`, `Statistics & Plots`, `Science & Agro`, `PDF & Paper`) in `:feature:tools`.
+- New `:feature:pdf` workspace (`PdfWorkspaceScreen`, `PdfWorkspaceViewModel`) using Android `PdfRenderer` + stylus ink/highlight overlays + margin notes + bookmarks + `PdfDocument` annotated PDF export.
+- Room DB v3 (`MIGRATION_2_3`, `3.json`) adding `pdf_documents`, `pdf_annotations`, and SQLite `@Fts4` (`ContentBlockFtsEntity`) integrated into Global Search.
+- Portable offline ZIP Backup & Restore (`WorkspaceBackupRepository`, `LocalStorageManager`), Page Markdown SAF export, `OptionalAiAssistantGateway`, and R8 ProGuard release configuration (`versionCode = 5`, `versionName = "1.0.0-release"`).
+
 ## [0.5.0-handwriting-engine] - Milestone 4: Goodnotes-Style Handwriting & Stylus Canvas
 
 ### Added

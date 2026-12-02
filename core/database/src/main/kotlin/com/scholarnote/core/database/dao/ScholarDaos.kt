@@ -11,6 +11,8 @@ import com.scholarnote.core.database.entity.NoteEntity
 import com.scholarnote.core.database.entity.NotebookEntity
 import com.scholarnote.core.database.entity.NotebookTagCrossRef
 import com.scholarnote.core.database.entity.PageEntity
+import com.scholarnote.core.database.entity.PdfAnnotationEntity
+import com.scholarnote.core.database.entity.PdfDocumentEntity
 import com.scholarnote.core.database.entity.SectionEntity
 import com.scholarnote.core.database.entity.TagEntity
 import kotlinx.coroutines.flow.Flow
@@ -369,6 +371,46 @@ interface ContentBlockDao {
 
     @Query("DELETE FROM content_blocks WHERE pageId = :pageId")
     suspend fun deleteAllForPage(pageId: Long)
+
+    @Query(
+        "SELECT DISTINCT content_blocks.pageId FROM content_blocks_fts " +
+            "INNER JOIN content_blocks ON content_blocks_fts.docid = content_blocks.rowid " +
+            "WHERE content_blocks_fts MATCH :ftsQuery"
+    )
+    suspend fun searchPageIdsFts(ftsQuery: String): List<Long>
+}
+
+@Dao
+interface PdfDao {
+    @Query("SELECT * FROM pdf_documents ORDER BY updatedAt DESC")
+    fun observeAllPdfs(): Flow<List<PdfDocumentEntity>>
+
+    @Query("SELECT * FROM pdf_documents WHERE id = :pdfId")
+    fun observePdf(pdfId: Long): Flow<PdfDocumentEntity?>
+
+    @Query("SELECT * FROM pdf_documents WHERE id = :pdfId")
+    suspend fun getPdfById(pdfId: Long): PdfDocumentEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPdf(entity: PdfDocumentEntity): Long
+
+    @Update
+    suspend fun updatePdf(entity: PdfDocumentEntity)
+
+    @Query("DELETE FROM pdf_documents WHERE id = :pdfId")
+    suspend fun deletePdf(pdfId: Long)
+
+    @Query("SELECT * FROM pdf_annotations WHERE pdfId = :pdfId ORDER BY pageIndex ASC")
+    fun observeAnnotationsForPdf(pdfId: Long): Flow<List<PdfAnnotationEntity>>
+
+    @Query("SELECT * FROM pdf_annotations WHERE pdfId = :pdfId ORDER BY pageIndex ASC")
+    suspend fun getAnnotationsOnce(pdfId: Long): List<PdfAnnotationEntity>
+
+    @Query("SELECT * FROM pdf_annotations WHERE pdfId = :pdfId AND pageIndex = :pageIndex LIMIT 1")
+    suspend fun getAnnotationForPage(pdfId: Long, pageIndex: Int): PdfAnnotationEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAnnotation(entity: PdfAnnotationEntity): Long
 }
 
 @Dao

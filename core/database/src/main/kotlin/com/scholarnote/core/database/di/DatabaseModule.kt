@@ -9,6 +9,7 @@ import com.scholarnote.core.database.dao.FolderDao
 import com.scholarnote.core.database.dao.NoteDao
 import com.scholarnote.core.database.dao.NotebookDao
 import com.scholarnote.core.database.dao.PageDao
+import com.scholarnote.core.database.dao.PdfDao
 import com.scholarnote.core.database.dao.SectionDao
 import com.scholarnote.core.database.dao.TagDao
 import dagger.Module
@@ -33,7 +34,10 @@ object DatabaseModule {
         ScholarNoteDatabase::class.java,
         DB_NAME
     )
-        .addMigrations(ScholarMigrations.MIGRATION_1_2)
+        .addMigrations(
+            ScholarMigrations.MIGRATION_1_2,
+            ScholarMigrations.MIGRATION_2_3
+        )
         .build()
 
     @Provides
@@ -56,4 +60,7 @@ object DatabaseModule {
 
     @Provides
     fun provideTagDao(db: ScholarNoteDatabase): TagDao = db.tagDao()
+
+    @Provides
+    fun providePdfDao(db: ScholarNoteDatabase): PdfDao = db.pdfDao()
 }

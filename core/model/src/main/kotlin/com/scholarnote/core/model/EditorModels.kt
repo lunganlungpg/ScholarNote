@@ -70,6 +70,25 @@ data class EquationBlockPayload(
 )
 
 @Serializable
+enum class GraphPlotType(val label: String) {
+    FUNCTION_CURVE("Function y = f(x)"),
+    SCATTER_REGRESSION("Scatter + OLS"),
+    BAR_CHART("Bar / Histogram")
+}
+
+@Serializable
+data class GraphBlockPayload(
+    val title: String = "Function Plot",
+    val plotType: GraphPlotType = GraphPlotType.FUNCTION_CURVE,
+    val expression: String = "sin(x) + 0.2*x^2",
+    val xMin: Double = -5.0,
+    val xMax: Double = 5.0,
+    val seriesX: List<Double> = listOf(1.0, 2.0, 3.0, 4.0, 5.0),
+    val seriesY: List<Double> = listOf(2.1, 3.9, 6.2, 7.8, 10.1),
+    val categoryLabels: List<String> = listOf("T1", "T2", "T3", "T4")
+)
+
+@Serializable
 data class AttachmentBlockPayload(
     val relativePath: String = "",
     val displayName: String = "",

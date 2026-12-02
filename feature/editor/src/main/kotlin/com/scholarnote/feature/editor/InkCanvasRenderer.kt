@@ -74,9 +74,9 @@ import kotlin.math.roundToInt
 
 /**
  * Renders an [InkStroke] cleanly onto a native Android Canvas in pixel coordinates.
- * Shared across the offscreen bitmap stroke cache and active live stroke overlay.
+ * Shared across the offscreen bitmap stroke cache, active live stroke overlay, and PDF export.
  */
-internal object InkStrokeRenderer {
+object InkStrokeRenderer {
 
     private val pencilDashEffect = DashPathEffect(floatArrayOf(3f, 2f), 0f)
 

@@ -2,6 +2,7 @@ package com.scholarnote.core.database.entity
 
 import androidx.room.Entity
 import androidx.room.ForeignKey
+import androidx.room.Fts4
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -220,4 +221,48 @@ data class TagEntity(
 data class NotebookTagCrossRef(
     val notebookId: Long,
     val tagId: Long
+)
+
+@Fts4(contentEntity = ContentBlockEntity::class)
+@Entity(tableName = "content_blocks_fts")
+data class ContentBlockFtsEntity(
+    val plainText: String
+)
+
+@Entity(
+    tableName = "pdf_documents",
+    indices = [Index("notebookId"), Index("updatedAt")]
+)
+data class PdfDocumentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val relativePath: String,
+    val pageCount: Int,
+    val lastPage: Int = 0,
+    val bookmarksJson: String = "[]",
+    val notebookId: Long? = null,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
+@Entity(
+    tableName = "pdf_annotations",
+    foreignKeys = [
+        ForeignKey(
+            entity = PdfDocumentEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["pdfId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["pdfId", "pageIndex"], unique = true)]
+)
+data class PdfAnnotationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val pdfId: Long,
+    val pageIndex: Int,
+    val inkStrokesJson: String = "[]",
+    val highlightsJson: String = "[]",
+    val notesText: String = "",
+    val updatedAt: Long
 )

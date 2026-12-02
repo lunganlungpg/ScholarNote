@@ -100,7 +100,7 @@ class ScholarDatabaseMigrationAndDaoTest {
         v1Helper.close()
 
         val migratedDb = Room.databaseBuilder(context, ScholarNoteDatabase::class.java, dbPath)
-            .addMigrations(ScholarMigrations.MIGRATION_1_2)
+            .addMigrations(ScholarMigrations.MIGRATION_1_2, ScholarMigrations.MIGRATION_2_3)
             .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
             .allowMainThreadQueries()
             .build()
@@ -124,6 +124,32 @@ class ScholarDatabaseMigrationAndDaoTest {
         assertEquals(1, blocks.size)
         assertEquals("RICH_TEXT", blocks.first().blockType)
         assertTrue(blocks.first().plainText.contains("RCBD reduces block variability"))
+
+        // Verify FTS4 table rebuilt cleanly from migrated blocks via MIGRATION_2_3
+        val ftsHits = migratedDb.contentBlockDao().searchPageIdsFts("variability*")
+        assertEquals(listOf(pages.first().id), ftsHits)
+
+        // Verify PdfDocumentEntity & PdfAnnotationEntity cascade cleanly
+        val pdfId = migratedDb.pdfDao().insertPdf(
+            com.scholarnote.core.database.entity.PdfDocumentEntity(
+                title = "Fisher 1925",
+                relativePath = "pdfs/fisher.pdf",
+                pageCount = 12,
+                createdAt = 1L,
+                updatedAt = 1L
+            )
+        )
+        migratedDb.pdfDao().upsertAnnotation(
+            com.scholarnote.core.database.entity.PdfAnnotationEntity(
+                pdfId = pdfId,
+                pageIndex = 0,
+                notesText = "Key variance partition proof",
+                updatedAt = 2L
+            )
+        )
+        assertEquals(1, migratedDb.pdfDao().getAnnotationsOnce(pdfId).size)
+        migratedDb.pdfDao().deletePdf(pdfId)
+        assertEquals(0, migratedDb.pdfDao().getAnnotationsOnce(pdfId).size)
     }
 
     @Test

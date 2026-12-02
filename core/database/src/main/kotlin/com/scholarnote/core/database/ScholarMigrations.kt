@@ -137,4 +137,68 @@ object ScholarMigrations {
             )
         }
     }
+
+    /**
+     * Non-destructive upgrade from v2 to v3:
+     * - Adds SQLite FTS4 virtual table & sync triggers for fast offline full-text block search
+     * - Adds pdf_documents & pdf_annotations tables for offline PDF paper annotations
+     */
+    val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE VIRTUAL TABLE IF NOT EXISTS `content_blocks_fts` " +
+                    "USING FTS4(`plainText` TEXT NOT NULL, content=`content_blocks`)"
+            )
+            db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_content_blocks_fts_BEFORE_UPDATE " +
+                    "BEFORE UPDATE ON `content_blocks` BEGIN DELETE FROM `content_blocks_fts` WHERE `docid`=OLD.`rowid`; END"
+            )
+            db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_content_blocks_fts_BEFORE_DELETE " +
+                    "BEFORE DELETE ON `content_blocks` BEGIN DELETE FROM `content_blocks_fts` WHERE `docid`=OLD.`rowid`; END"
+            )
+            db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_content_blocks_fts_AFTER_UPDATE " +
+                    "AFTER UPDATE ON `content_blocks` BEGIN INSERT INTO `content_blocks_fts`(`docid`, `plainText`) VALUES (NEW.`rowid`, NEW.`plainText`); END"
+            )
+            db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_content_blocks_fts_AFTER_INSERT " +
+                    "AFTER INSERT ON `content_blocks` BEGIN INSERT INTO `content_blocks_fts`(`docid`, `plainText`) VALUES (NEW.`rowid`, NEW.`plainText`); END"
+            )
+            db.execSQL("INSERT INTO `content_blocks_fts`(`content_blocks_fts`) VALUES('rebuild')")
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `pdf_documents` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`title` TEXT NOT NULL, " +
+                    "`relativePath` TEXT NOT NULL, " +
+                    "`pageCount` INTEGER NOT NULL, " +
+                    "`lastPage` INTEGER NOT NULL, " +
+                    "`bookmarksJson` TEXT NOT NULL, " +
+                    "`notebookId` INTEGER, " +
+                    "`createdAt` INTEGER NOT NULL, " +
+                    "`updatedAt` INTEGER NOT NULL" +
+                    ")"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_pdf_documents_notebookId` ON `pdf_documents` (`notebookId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_pdf_documents_updatedAt` ON `pdf_documents` (`updatedAt`)")
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `pdf_annotations` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`pdfId` INTEGER NOT NULL, " +
+                    "`pageIndex` INTEGER NOT NULL, " +
+                    "`inkStrokesJson` TEXT NOT NULL, " +
+                    "`highlightsJson` TEXT NOT NULL, " +
+                    "`notesText` TEXT NOT NULL, " +
+                    "`updatedAt` INTEGER NOT NULL, " +
+                    "FOREIGN KEY(`pdfId`) REFERENCES `pdf_documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" +
+                    ")"
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_pdf_annotations_pdfId_pageIndex` " +
+                    "ON `pdf_annotations` (`pdfId`, `pageIndex`)"
+            )
+        }
+    }
 }

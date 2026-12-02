@@ -6,6 +6,7 @@ import com.scholarnote.core.model.ContentBlock
 import com.scholarnote.core.model.ContentBlockDraft
 import com.scholarnote.core.model.ContentBlockType
 import com.scholarnote.core.model.EquationBlockPayload
+import com.scholarnote.core.model.GraphBlockPayload
 import com.scholarnote.core.model.HandwritingBlockPayload
 import com.scholarnote.core.model.PaperTemplate
 import com.scholarnote.core.model.RichTextBlockPayload
@@ -50,6 +51,13 @@ sealed interface EditorBlockItem {
         override val blockType: ContentBlockType = ContentBlockType.HANDWRITING,
         val payload: HandwritingBlockPayload
     ) : EditorBlockItem
+
+    data class Graph(
+        override val stableKey: String,
+        val payload: GraphBlockPayload
+    ) : EditorBlockItem {
+        override val blockType: ContentBlockType = ContentBlockType.GRAPH
+    }
 }
 
 const val PAGE_INK_OVERLAY_KEY = "__page_ink_overlay__"
@@ -155,6 +163,12 @@ object EditorSerialization {
                     payload = decoded
                 )
             }
+            ContentBlockType.GRAPH -> {
+                val decoded = runCatching {
+                    json.decodeFromString<GraphBlockPayload>(draft.payloadJson)
+                }.getOrNull() ?: GraphBlockPayload(title = draft.plainText)
+                EditorBlockItem.Graph(stableKey = draft.stableKey, payload = decoded)
+            }
             else -> {
                 val decoded = runCatching {
                     json.decodeFromString<RichTextBlockPayload>(draft.payloadJson)
@@ -226,6 +240,14 @@ object EditorSerialization {
                     plainText = label
                 )
             }
+            is EditorBlockItem.Graph -> {
+                ContentBlockDraft(
+                    stableKey = item.stableKey,
+                    blockType = ContentBlockType.GRAPH,
+                    payloadJson = json.encodeToString(item.payload),
+                    plainText = "${item.payload.title} ${item.payload.expression}".trim()
+                )
+            }
         }
     }
 
@@ -250,6 +272,7 @@ object EditorSerialization {
                 is EditorBlockItem.Equation -> "${block.payload.latex} ${block.payload.caption}"
                 is EditorBlockItem.Attachment -> "${block.payload.displayName} ${block.payload.caption}"
                 is EditorBlockItem.Handwriting -> if (block.payload.strokes.isNotEmpty()) "handwriting ink" else ""
+                is EditorBlockItem.Graph -> "${block.payload.title} ${block.payload.expression}"
             }
             if (searchable.contains(q, ignoreCase = true)) block.stableKey else null
         }
@@ -260,4 +283,57 @@ object EditorSerialization {
         text = text,
         checked = false
     )
+
+    fun exportToMarkdown(title: String, blocks: List<EditorBlockItem>): String = buildString {
+        appendLine("# ${title.ifBlank { "Untitled Page" }}")
+        appendLine()
+        blocks.forEach { block ->
+            when (block) {
+                is EditorBlockItem.RichText -> {
+                    val p = block.payload
+                    when (p.style) {
+                        TextBlockStyle.HEADING_1 -> appendLine("# ${p.text}")
+                        TextBlockStyle.HEADING_2 -> appendLine("## ${p.text}")
+                        TextBlockStyle.HEADING_3 -> appendLine("### ${p.text}")
+                        TextBlockStyle.BULLET_LIST -> p.text.lines().forEach { appendLine("- $it") }
+                        TextBlockStyle.NUMBERED_LIST -> appendLine("1. ${p.text}")
+                        TextBlockStyle.CHECKLIST -> p.checklistItems.forEach { item ->
+                            appendLine("- [${if (item.checked) "x" else " "}] ${item.text}")
+                        }
+                        TextBlockStyle.TEXT_BOX -> appendLine("> ${p.text}")
+                        TextBlockStyle.BODY -> appendLine(p.text)
+                    }
+                    p.hyperlinkUrl?.takeIf { it.isNotBlank() }?.let { appendLine("Link: <$it>") }
+                    appendLine()
+                }
+                is EditorBlockItem.Table -> {
+                    appendLine("| ${block.payload.headers.joinToString(" | ")} |")
+                    appendLine("| ${block.payload.headers.joinToString(" | ") { "---" }} |")
+                    block.payload.rows.forEach { r -> appendLine("| ${r.joinToString(" | ")} |") }
+                    appendLine()
+                }
+                is EditorBlockItem.Equation -> {
+                    appendLine("$$")
+                    appendLine(block.payload.latex)
+                    appendLine("$$")
+                    if (block.payload.caption.isNotBlank()) appendLine("*${block.payload.caption}*")
+                    appendLine()
+                }
+                is EditorBlockItem.Graph -> {
+                    appendLine("**Graph: ${block.payload.title}** (`${block.payload.expression}`)")
+                    appendLine()
+                }
+                is EditorBlockItem.Handwriting -> {
+                    if (block.payload.strokes.isNotEmpty()) {
+                        appendLine("_[Handwriting Ink Layer: ${block.payload.strokes.size} strokes]_")
+                        appendLine()
+                    }
+                }
+                is EditorBlockItem.Attachment -> {
+                    appendLine("[Attachment: ${block.payload.displayName}](${block.payload.relativePath})")
+                    appendLine()
+                }
+            }
+        }
+    }
 }

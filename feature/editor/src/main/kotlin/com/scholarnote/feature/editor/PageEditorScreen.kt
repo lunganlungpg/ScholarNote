@@ -63,11 +63,13 @@ import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Highlight
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.AlertDialog
@@ -129,6 +131,8 @@ import com.scholarnote.core.designsystem.components.PaperTemplatePreview
 import com.scholarnote.core.designsystem.theme.LocalScholarColors
 import com.scholarnote.core.model.CanvasToolMode
 import com.scholarnote.core.model.ContentBlockType
+import com.scholarnote.core.model.GraphBlockPayload
+import com.scholarnote.core.model.GraphPlotType
 import com.scholarnote.core.model.InkColorPalette
 import com.scholarnote.core.model.InkPoint
 import com.scholarnote.core.model.InkStroke
@@ -144,7 +148,11 @@ import com.scholarnote.core.model.SaveStatus
 import com.scholarnote.core.model.StylusPreferences
 import com.scholarnote.core.model.SystemStylusProfile
 import com.scholarnote.core.model.TextBlockStyle
+import com.scholarnote.core.science.math.LatexAstParser
+import com.scholarnote.core.science.stats.StatisticsEngine
 import com.scholarnote.core.ui.EmptyWorkspaceCard
+import com.scholarnote.core.ui.LatexEquationView
+import com.scholarnote.core.ui.ScientificChartView
 import java.io.File
 
 @Composable
@@ -191,10 +199,12 @@ fun PageEditorRoute(
         onAddTableRow = viewModel::addTableRow,
         onAddTableColumn = viewModel::addTableColumn,
         onUpdateEquation = viewModel::updateEquation,
+        onUpdateGraph = viewModel::updateGraph,
         onInsertRichText = viewModel::insertRichTextBlock,
         onInsertTable = viewModel::insertTableBlock,
         onInsertEquation = viewModel::insertEquationBlock,
         onInsertHandwriting = viewModel::insertHandwritingBlock,
+        onInsertGraph = viewModel::insertGraphBlock,
         onImportAttachmentUri = viewModel::importAttachmentFromUri,
         onUpdateAttachmentCaption = viewModel::updateAttachmentCaption,
         onSetInkMode = viewModel::setInkModeEnabled,
@@ -256,10 +266,12 @@ internal fun PageEditorScreen(
     onAddTableRow: (String) -> Unit,
     onAddTableColumn: (String) -> Unit,
     onUpdateEquation: (String, String, String) -> Unit,
+    onUpdateGraph: (String, GraphBlockPayload) -> Unit,
     onInsertRichText: (TextBlockStyle) -> Unit,
     onInsertTable: () -> Unit,
     onInsertEquation: () -> Unit,
     onInsertHandwriting: () -> Unit,
+    onInsertGraph: () -> Unit,
     onImportAttachmentUri: (String, Boolean) -> Unit,
     onUpdateAttachmentCaption: (String, String) -> Unit,
     onSetInkMode: (Boolean) -> Unit,
@@ -305,6 +317,19 @@ internal fun PageEditorScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri?.let { onImportAttachmentUri(it.toString(), false) }
+    }
+    val context = LocalContext.current
+    val markdownExporter = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/markdown")
+    ) { uri ->
+        uri?.let {
+            val md = EditorSerialization.exportToMarkdown(uiState.title, uiState.blocks)
+            runCatching {
+                context.contentResolver.openOutputStream(it)?.use { out ->
+                    out.write(md.toByteArray())
+                }
+            }
+        }
     }
 
     val paperColor = Color(uiState.backgroundColorArgb)
@@ -387,6 +412,15 @@ internal fun PageEditorScreen(
                     }
                     IconButton(onClick = { showPaperDialog = true }) {
                         Icon(Icons.Outlined.GridOn, contentDescription = "Paper template & tint")
+                    }
+                    IconButton(
+                        onClick = {
+                            val safeName = uiState.title.ifBlank { "page_${uiState.pageNumber}" }
+                                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                            markdownExporter.launch("$safeName.md")
+                        }
+                    ) {
+                        Icon(Icons.Outlined.Share, contentDescription = "Export Markdown")
                     }
                     IconButton(
                         onClick = onSaveNow,
@@ -507,6 +541,14 @@ internal fun PageEditorScreen(
                                         onClick = {
                                             showInsertMenu = false
                                             onInsertEquation()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Scientific Graph") },
+                                        leadingIcon = { Icon(Icons.Outlined.Insights, null) },
+                                        onClick = {
+                                            showInsertMenu = false
+                                            onInsertGraph()
                                         }
                                     )
                                     DropdownMenuItem(
@@ -976,6 +1018,14 @@ internal fun PageEditorScreen(
                                                 onChange = { latex, cap -> onUpdateEquation(block.stableKey, latex, cap) }
                                             )
 
+                                            is EditorBlockItem.Graph -> GraphBlockView(
+                                                block = block,
+                                                paperInk = paperInk,
+                                                paperMutedInk = paperMutedInk,
+                                                onFocus = { onFocusBlock(block.stableKey, 0, 0) },
+                                                onChange = { updated -> onUpdateGraph(block.stableKey, updated) }
+                                            )
+
                                             is EditorBlockItem.Attachment -> AttachmentBlockView(
                                                 block = block,
                                                 paperInk = paperInk,
@@ -1416,10 +1466,33 @@ private fun EquationBlockView(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "Equation Block (LaTeX Source • Visual Math Engine arrives in Milestone 5)",
+                    text = "Rendered LaTeX Equation",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    LatexEquationView(
+                        latex = block.payload.latex,
+                        inkColor = paperInk,
+                        fontSizeSp = 19f,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(LatexAstParser.symbolKeyboard.take(12)) { sym ->
+                    AssistChip(
+                        onClick = { onChange("${block.payload.latex}${sym.latexInsert}", block.payload.caption) },
+                        label = { Text(sym.display, style = MaterialTheme.typography.labelMedium) }
+                    )
+                }
             }
             OutlinedTextField(
                 value = block.payload.latex,
@@ -1436,6 +1509,111 @@ private fun EquationBlockView(
                 textStyle = TextStyle(color = paperInk),
                 modifier = Modifier.fillMaxWidth()
             )
+        }
+    }
+}
+
+@Composable
+private fun GraphBlockView(
+    block: EditorBlockItem.Graph,
+    paperInk: Color,
+    paperMutedInk: Color,
+    onFocus: () -> Unit,
+    onChange: (GraphBlockPayload) -> Unit
+) {
+    val payload = block.payload
+    var xDraft by remember(block.stableKey, payload.seriesX) {
+        mutableStateOf(payload.seriesX.joinToString(", "))
+    }
+    var yDraft by remember(block.stableKey, payload.seriesY) {
+        mutableStateOf(payload.seriesY.joinToString(", "))
+    }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onFocus() },
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.22f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ScientificChartView(
+                payload = payload,
+                inkColor = paperInk,
+                mutedColor = paperMutedInk
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(GraphPlotType.entries) { kind ->
+                    FilterChip(
+                        selected = payload.plotType == kind,
+                        onClick = { onChange(payload.copy(plotType = kind)) },
+                        label = { Text(kind.label, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = payload.title,
+                onValueChange = { onChange(payload.copy(title = it)) },
+                label = { Text("Chart title") },
+                singleLine = true,
+                textStyle = TextStyle(color = paperInk),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (payload.plotType == GraphPlotType.FUNCTION_CURVE) {
+                OutlinedTextField(
+                    value = payload.expression,
+                    onValueChange = { onChange(payload.copy(expression = it)) },
+                    label = { Text("Function f(x), e.g. sin(x) + 0.2*x^2") },
+                    singleLine = true,
+                    textStyle = TextStyle(fontFamily = FontFamily.Monospace, color = paperInk),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                OutlinedTextField(
+                    value = yDraft,
+                    onValueChange = { raw ->
+                        yDraft = raw
+                        runCatching { StatisticsEngine.parseNumericSeries(raw) }.getOrNull()?.let { parsed ->
+                            if (parsed.isNotEmpty()) {
+                                val nextX = if (payload.seriesX.size == parsed.size) payload.seriesX
+                                else List(parsed.size) { (it + 1).toDouble() }
+                                val nextLabels = List(parsed.size) { "C${it + 1}" }
+                                onChange(
+                                    payload.copy(
+                                        seriesX = nextX,
+                                        seriesY = parsed,
+                                        categoryLabels = nextLabels
+                                    )
+                                )
+                            }
+                        }
+                    },
+                    label = { Text("Y values (comma separated)") },
+                    singleLine = true,
+                    textStyle = TextStyle(fontFamily = FontFamily.Monospace, color = paperInk),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (payload.plotType == GraphPlotType.SCATTER_REGRESSION) {
+                    OutlinedTextField(
+                        value = xDraft,
+                        onValueChange = { raw ->
+                            xDraft = raw
+                            runCatching { StatisticsEngine.parseNumericSeries(raw) }.getOrNull()?.let { parsed ->
+                                if (parsed.size == payload.seriesY.size) {
+                                    onChange(payload.copy(seriesX = parsed))
+                                }
+                            }
+                        },
+                        label = { Text("X values (comma separated)") },
+                        singleLine = true,
+                        textStyle = TextStyle(fontFamily = FontFamily.Monospace, color = paperInk),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
         }
     }
 }
