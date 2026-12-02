@@ -1,0 +1,32 @@
+# Gradle & Build Outputs
+.gradle/
+.kotlin/
+build/
+*/build/
+**/build/
+*.apk
+*.ap_
+*.aab
+*.dex
+
+# Local / Machine Configuration
+local.properties
+.DS_Store
+Thumbs.db
+
+# IDE Files
+.idea/
+*.iml
+.navigation/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Secrets & Keystores (never commit)
+*.jks
+*.keystore
+signing.properties
+google-services.json
+
+# Keep Gradle Wrapper executable jar tracked
+!gradle/wrapper/gradle-wrapper.jar
