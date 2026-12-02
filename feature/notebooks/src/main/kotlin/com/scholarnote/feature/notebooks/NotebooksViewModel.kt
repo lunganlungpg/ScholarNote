@@ -7,6 +7,7 @@ import com.scholarnote.core.data.repository.ScholarRepository
 import com.scholarnote.core.model.AcademicSubject
 import com.scholarnote.core.model.CoverStyle
 import com.scholarnote.core.model.Folder
+import com.scholarnote.core.model.LibraryBucket
 import com.scholarnote.core.model.LibraryViewMode
 import com.scholarnote.core.model.Notebook
 import com.scholarnote.core.model.NotebookSortOption
@@ -24,7 +25,7 @@ data class NotebooksUiState(
     val currentFolderId: Long? = null,
     val breadcrumbs: List<Folder> = emptyList(),
     val selectedSubject: AcademicSubject? = null,
-    val showArchived: Boolean = false,
+    val libraryBucket: LibraryBucket = LibraryBucket.ACTIVE,
     val libraryQuery: String = "",
     val sortOption: NotebookSortOption = NotebookSortOption.CUSTOM_ORDER,
     val viewMode: LibraryViewMode = LibraryViewMode.GRID,
@@ -32,16 +33,27 @@ data class NotebooksUiState(
     val childFolders: List<Folder> = emptyList(),
     val visibleNotebooks: List<Notebook> = emptyList(),
     val archivedCount: Int = 0,
+    val trashedCount: Int = 0,
     val defaultPaperTemplate: PaperTemplate = PaperTemplate.DOTTED
-)
+) {
+    val showArchived: Boolean get() = libraryBucket == LibraryBucket.ARCHIVED
+    val showTrash: Boolean get() = libraryBucket == LibraryBucket.TRASH
+}
 
 private data class LibraryControls(
     val folderId: Long?,
     val subject: AcademicSubject?,
-    val archived: Boolean,
+    val bucket: LibraryBucket,
     val query: String,
     val sortOption: NotebookSortOption,
     val viewMode: LibraryViewMode
+)
+
+private data class LibraryCollections(
+    val allFolders: List<Folder>,
+    val activeNotebooks: List<Notebook>,
+    val archivedNotebooks: List<Notebook>,
+    val trashedNotebooks: List<Notebook>
 )
 
 @HiltViewModel
@@ -52,7 +64,7 @@ class NotebooksViewModel @Inject constructor(
 
     private val currentFolderId = MutableStateFlow<Long?>(null)
     private val selectedSubject = MutableStateFlow<AcademicSubject?>(null)
-    private val showArchived = MutableStateFlow(false)
+    private val libraryBucket = MutableStateFlow(LibraryBucket.ACTIVE)
     private val libraryQuery = MutableStateFlow("")
     private val sortOption = MutableStateFlow(NotebookSortOption.CUSTOM_ORDER)
     private val viewMode = MutableStateFlow(LibraryViewMode.GRID)
@@ -60,9 +72,9 @@ class NotebooksViewModel @Inject constructor(
     private val locationFilterFlow = combine(
         currentFolderId,
         selectedSubject,
-        showArchived
-    ) { folderId, subject, archived ->
-        Triple(folderId, subject, archived)
+        libraryBucket
+    ) { folderId, subject, bucket ->
+        Triple(folderId, subject, bucket)
     }
 
     private val controlsFlow = combine(
@@ -70,32 +82,46 @@ class NotebooksViewModel @Inject constructor(
         libraryQuery,
         sortOption,
         viewMode
-    ) { (folderId, subject, archived), query, sort, mode ->
+    ) { (folderId, subject, bucket), query, sort, mode ->
         LibraryControls(
             folderId = folderId,
             subject = subject,
-            archived = archived,
+            bucket = bucket,
             query = query,
             sortOption = sort,
             viewMode = mode
         )
     }
 
-    val uiState: StateFlow<NotebooksUiState> = combine(
-        controlsFlow,
+    private val collectionsFlow = combine(
         scholarRepository.observeFolders(),
         scholarRepository.observeActiveNotebooks(),
         scholarRepository.observeArchivedNotebooks(),
+        scholarRepository.observeTrashedNotebooks()
+    ) { folders, active, archived, trashed ->
+        LibraryCollections(
+            allFolders = folders,
+            activeNotebooks = active,
+            archivedNotebooks = archived,
+            trashedNotebooks = trashed
+        )
+    }
+
+    val uiState: StateFlow<NotebooksUiState> = combine(
+        controlsFlow,
+        collectionsFlow,
         preferencesRepository.preferences
-    ) { controls, allFolders, activeNotebooks, archivedNotebooks, prefs ->
-        val validFolderId = controls.folderId?.takeIf { id -> allFolders.any { it.id == id } }
-        val breadcrumbs = buildBreadcrumbs(validFolderId, allFolders)
+    ) { controls, collections, prefs ->
+        val validFolderId = controls.folderId?.takeIf { id ->
+            collections.allFolders.any { it.id == id }
+        }
+        val breadcrumbs = buildBreadcrumbs(validFolderId, collections.allFolders)
         val q = controls.query.trim()
 
-        val visibleFolders = if (controls.archived) {
+        val visibleFolders = if (controls.bucket != LibraryBucket.ACTIVE) {
             emptyList()
         } else {
-            allFolders.filter { folder ->
+            collections.allFolders.filter { folder ->
                 folder.parentFolderId == validFolderId &&
                     (controls.subject == null || folder.subject == controls.subject) &&
                     (q.isEmpty() || folder.name.contains(q, ignoreCase = true) ||
@@ -103,15 +129,16 @@ class NotebooksViewModel @Inject constructor(
             }
         }
 
-        val sourceNotebooks = if (controls.archived) {
-            archivedNotebooks
-        } else {
-            activeNotebooks.filter { it.folderId == validFolderId }
+        val sourceNotebooks = when (controls.bucket) {
+            LibraryBucket.ACTIVE -> collections.activeNotebooks.filter { it.folderId == validFolderId }
+            LibraryBucket.ARCHIVED -> collections.archivedNotebooks
+            LibraryBucket.TRASH -> collections.trashedNotebooks
         }
 
         val filteredNotebooks = sourceNotebooks.filter { nb ->
             (controls.subject == null || nb.subject == controls.subject) &&
                 (q.isEmpty() || nb.title.contains(q, ignoreCase = true) ||
+                    nb.description.contains(q, ignoreCase = true) ||
                     nb.subject.displayName.contains(q, ignoreCase = true))
         }
 
@@ -129,14 +156,15 @@ class NotebooksViewModel @Inject constructor(
             currentFolderId = validFolderId,
             breadcrumbs = breadcrumbs,
             selectedSubject = controls.subject,
-            showArchived = controls.archived,
+            libraryBucket = controls.bucket,
             libraryQuery = controls.query,
             sortOption = controls.sortOption,
             viewMode = controls.viewMode,
-            allFolders = allFolders,
+            allFolders = collections.allFolders,
             childFolders = visibleFolders,
             visibleNotebooks = sortedNotebooks,
-            archivedCount = archivedNotebooks.size,
+            archivedCount = collections.archivedNotebooks.size,
+            trashedCount = collections.trashedNotebooks.size,
             defaultPaperTemplate = prefs.defaultPaperTemplate
         )
     }.stateIn(
@@ -163,8 +191,8 @@ class NotebooksViewModel @Inject constructor(
 
     fun navigateToFolder(folderId: Long?) {
         currentFolderId.value = folderId
-        if (showArchived.value) {
-            showArchived.value = false
+        if (libraryBucket.value != LibraryBucket.ACTIVE) {
+            libraryBucket.value = LibraryBucket.ACTIVE
         }
     }
 
@@ -178,8 +206,8 @@ class NotebooksViewModel @Inject constructor(
         selectedSubject.value = subject
     }
 
-    fun setShowArchived(archived: Boolean) {
-        showArchived.value = archived
+    fun selectBucket(bucket: LibraryBucket) {
+        libraryBucket.value = bucket
     }
 
     fun createFolder(name: String, subject: AcademicSubject, colorArgb: Long) {
@@ -210,6 +238,7 @@ class NotebooksViewModel @Inject constructor(
 
     fun createNotebook(
         title: String,
+        description: String,
         subject: AcademicSubject,
         folderId: Long?,
         coverStyle: CoverStyle,
@@ -223,7 +252,8 @@ class NotebooksViewModel @Inject constructor(
                 folderId = folderId,
                 coverStyle = coverStyle,
                 colorArgb = colorArgb,
-                paperTemplate = paperTemplate
+                paperTemplate = paperTemplate,
+                description = description
             )
         }
     }
@@ -231,6 +261,7 @@ class NotebooksViewModel @Inject constructor(
     fun updateNotebook(
         notebookId: Long,
         title: String,
+        description: String,
         subject: AcademicSubject,
         folderId: Long?,
         coverStyle: CoverStyle,
@@ -245,7 +276,8 @@ class NotebooksViewModel @Inject constructor(
                 folderId = folderId,
                 coverStyle = coverStyle,
                 colorArgb = colorArgb,
-                paperTemplate = paperTemplate
+                paperTemplate = paperTemplate,
+                description = description
             )
         }
     }
@@ -288,7 +320,25 @@ class NotebooksViewModel @Inject constructor(
         }
     }
 
-    fun deleteNotebook(notebookId: Long) {
+    fun moveNotebookToTrash(notebookId: Long) {
+        viewModelScope.launch {
+            scholarRepository.moveNotebookToTrash(notebookId)
+        }
+    }
+
+    fun restoreNotebookFromTrash(notebookId: Long) {
+        viewModelScope.launch {
+            scholarRepository.restoreNotebookFromTrash(notebookId)
+        }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch {
+            scholarRepository.emptyNotebookTrash()
+        }
+    }
+
+    fun deleteNotebookForever(notebookId: Long) {
         viewModelScope.launch {
             scholarRepository.deleteNotebook(notebookId)
         }

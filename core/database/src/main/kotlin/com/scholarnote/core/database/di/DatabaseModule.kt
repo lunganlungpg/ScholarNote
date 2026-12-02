@@ -2,10 +2,15 @@ package com.scholarnote.core.database.di
 
 import android.content.Context
 import androidx.room.Room
+import com.scholarnote.core.database.ScholarMigrations
 import com.scholarnote.core.database.ScholarNoteDatabase
+import com.scholarnote.core.database.dao.ContentBlockDao
 import com.scholarnote.core.database.dao.FolderDao
 import com.scholarnote.core.database.dao.NoteDao
 import com.scholarnote.core.database.dao.NotebookDao
+import com.scholarnote.core.database.dao.PageDao
+import com.scholarnote.core.database.dao.SectionDao
+import com.scholarnote.core.database.dao.TagDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -27,7 +32,9 @@ object DatabaseModule {
         context,
         ScholarNoteDatabase::class.java,
         DB_NAME
-    ).build()
+    )
+        .addMigrations(ScholarMigrations.MIGRATION_1_2)
+        .build()
 
     @Provides
     fun provideFolderDao(db: ScholarNoteDatabase): FolderDao = db.folderDao()
@@ -37,4 +44,16 @@ object DatabaseModule {
 
     @Provides
     fun provideNoteDao(db: ScholarNoteDatabase): NoteDao = db.noteDao()
+
+    @Provides
+    fun provideSectionDao(db: ScholarNoteDatabase): SectionDao = db.sectionDao()
+
+    @Provides
+    fun providePageDao(db: ScholarNoteDatabase): PageDao = db.pageDao()
+
+    @Provides
+    fun provideContentBlockDao(db: ScholarNoteDatabase): ContentBlockDao = db.contentBlockDao()
+
+    @Provides
+    fun provideTagDao(db: ScholarNoteDatabase): TagDao = db.tagDao()
 }

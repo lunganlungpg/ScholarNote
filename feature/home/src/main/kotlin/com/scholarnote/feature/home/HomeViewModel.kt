@@ -181,6 +181,7 @@ class HomeViewModel @Inject constructor(
 
     fun createNotebook(
         title: String,
+        description: String,
         subject: AcademicSubject,
         folderId: Long?,
         coverStyle: CoverStyle,
@@ -194,7 +195,8 @@ class HomeViewModel @Inject constructor(
                 folderId = folderId,
                 coverStyle = coverStyle,
                 colorArgb = colorArgb,
-                paperTemplate = paperTemplate
+                paperTemplate = paperTemplate,
+                description = description
             )
         }
     }

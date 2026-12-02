@@ -4,15 +4,22 @@ import com.scholarnote.core.data.repository.PreferencesRepository
 import com.scholarnote.core.data.repository.ScholarRepository
 import com.scholarnote.core.model.AcademicSubject
 import com.scholarnote.core.model.AccentPreset
+import com.scholarnote.core.model.ContentBlock
+import com.scholarnote.core.model.ContentBlockType
 import com.scholarnote.core.model.CoverStyle
 import com.scholarnote.core.model.Folder
 import com.scholarnote.core.model.GlobalSearchResults
+import com.scholarnote.core.model.LibraryBucket
 import com.scholarnote.core.model.LibraryViewMode
 import com.scholarnote.core.model.NoteItem
 import com.scholarnote.core.model.Notebook
 import com.scholarnote.core.model.NotebookSortOption
+import com.scholarnote.core.model.PageSizePreset
 import com.scholarnote.core.model.PaperTemplate
+import com.scholarnote.core.model.ScholarPage
+import com.scholarnote.core.model.Section
 import com.scholarnote.core.model.StorageSummary
+import com.scholarnote.core.model.Tag
 import com.scholarnote.core.model.ThemeMode
 import com.scholarnote.core.model.UserPreferences
 import kotlinx.coroutines.Dispatchers
@@ -89,7 +96,7 @@ class NotebooksViewModelTest {
     }
 
     @Test
-    fun `sort filter and viewMode update visibleNotebooks cleanly`() = runTest {
+    fun `sort filter viewMode and bucket trash switch cleanly`() = runTest {
         val repo = FakeNotebooksRepository()
         val prefs = FakeNotebooksPrefs()
         val viewModel = NotebooksViewModel(repo, prefs)
@@ -106,6 +113,10 @@ class NotebooksViewModelTest {
 
         viewModel.setLibraryQuery("II")
         assertEquals(listOf(2L), viewModel.uiState.value.visibleNotebooks.map { it.id })
+
+        viewModel.setLibraryQuery("")
+        viewModel.selectBucket(LibraryBucket.TRASH)
+        assertEquals(listOf(99L), viewModel.uiState.value.visibleNotebooks.map { it.id })
 
         collectJob.cancel()
     }
@@ -136,15 +147,22 @@ private class FakeNotebooksRepository : ScholarRepository {
 
     private val active = MutableStateFlow(
         listOf(
-            Notebook(1L, "Calculus I", AcademicSubject.MATHEMATICS, null, CoverStyle.CLASSIC_SPINE, 0xFF1E3A5F, PaperTemplate.GRID, 0, 1, false, false, 100L, 100L, 100L),
-            Notebook(2L, "Calculus II", AcademicSubject.MATHEMATICS, null, CoverStyle.CLASSIC_SPINE, 0xFF1E3A5F, PaperTemplate.GRID, 1, 1, false, false, 200L, 200L, 200L),
-            Notebook(3L, "Electrodynamics", AcademicSubject.PHYSICS, 20L, CoverStyle.CLASSIC_SPINE, 0xFF2C5282, PaperTemplate.DOTTED, 2, 1, false, false, 300L, 300L, 300L)
+            Notebook(1L, "Calculus I", "", AcademicSubject.MATHEMATICS, null, CoverStyle.CLASSIC_SPINE, 0xFF1E3A5F, PaperTemplate.GRID, 0, 1, false, false, false, null, 100L, 100L, 100L),
+            Notebook(2L, "Calculus II", "", AcademicSubject.MATHEMATICS, null, CoverStyle.CLASSIC_SPINE, 0xFF1E3A5F, PaperTemplate.GRID, 1, 1, false, false, false, null, 200L, 200L, 200L),
+            Notebook(3L, "Electrodynamics", "", AcademicSubject.PHYSICS, 20L, CoverStyle.CLASSIC_SPINE, 0xFF2C5282, PaperTemplate.DOTTED, 2, 1, false, false, false, null, 300L, 300L, 300L)
+        )
+    )
+
+    private val trashed = MutableStateFlow(
+        listOf(
+            Notebook(99L, "Old Draft", "", AcademicSubject.OTHER, null, CoverStyle.CLASSIC_SPINE, 0xFF334155, PaperTemplate.BLANK, 3, 1, false, false, true, 500L, 50L, 50L, 50L)
         )
     )
 
     override fun observeFolders(): Flow<List<Folder>> = folders
     override fun observeActiveNotebooks(): Flow<List<Notebook>> = active
     override fun observeArchivedNotebooks(): Flow<List<Notebook>> = MutableStateFlow(emptyList())
+    override fun observeTrashedNotebooks(): Flow<List<Notebook>> = trashed
     override fun observeRecentNotebooks(limit: Int): Flow<List<Notebook>> = active
     override fun observeFavoriteNotebooks(): Flow<List<Notebook>> = MutableStateFlow(emptyList())
     override fun observeNotebook(notebookId: Long): Flow<Notebook?> = MutableStateFlow(null)
@@ -152,6 +170,12 @@ private class FakeNotebooksRepository : ScholarRepository {
     override fun observeRecentNotes(limit: Int): Flow<List<NoteItem>> = MutableStateFlow(emptyList())
     override fun observePinnedNotes(): Flow<List<NoteItem>> = MutableStateFlow(emptyList())
     override fun observeFavoriteNotes(): Flow<List<NoteItem>> = MutableStateFlow(emptyList())
+    override fun observeSections(notebookId: Long): Flow<List<Section>> = MutableStateFlow(emptyList())
+    override fun observePages(notebookId: Long): Flow<List<ScholarPage>> = MutableStateFlow(emptyList())
+    override fun observePage(pageId: Long): Flow<ScholarPage?> = MutableStateFlow(null)
+    override fun observeContentBlocks(pageId: Long): Flow<List<ContentBlock>> = MutableStateFlow(emptyList())
+    override fun observeAllTags(): Flow<List<Tag>> = MutableStateFlow(emptyList())
+    override fun observeTagsForNotebook(notebookId: Long): Flow<List<Tag>> = MutableStateFlow(emptyList())
     override fun observeStorageSummary(): Flow<StorageSummary> =
         MutableStateFlow(StorageSummary(0L, 0L, 0L, 3, 0, 2))
     override fun searchGlobal(query: String): Flow<GlobalSearchResults> =
@@ -160,14 +184,17 @@ private class FakeNotebooksRepository : ScholarRepository {
     override suspend fun createFolder(name: String, parentFolderId: Long?, subject: AcademicSubject, colorArgb: Long): Long = 0L
     override suspend fun renameFolder(folderId: Long, newName: String) {}
     override suspend fun deleteFolder(folderId: Long) {}
-    override suspend fun createNotebook(title: String, subject: AcademicSubject, folderId: Long?, coverStyle: CoverStyle, colorArgb: Long, paperTemplate: PaperTemplate): Long = 0L
-    override suspend fun updateNotebook(notebookId: Long, title: String, subject: AcademicSubject, folderId: Long?, coverStyle: CoverStyle, colorArgb: Long, paperTemplate: PaperTemplate) {}
+    override suspend fun createNotebook(title: String, subject: AcademicSubject, folderId: Long?, coverStyle: CoverStyle, colorArgb: Long, paperTemplate: PaperTemplate, description: String): Long = 0L
+    override suspend fun updateNotebook(notebookId: Long, title: String, subject: AcademicSubject, folderId: Long?, coverStyle: CoverStyle, colorArgb: Long, paperTemplate: PaperTemplate, description: String) {}
     override suspend fun duplicateNotebook(notebookId: Long): Long? = null
     override suspend fun swapNotebookOrder(firstId: Long, secondId: Long) {
         lastSwap = firstId to secondId
     }
     override suspend fun toggleNotebookFavorite(notebookId: Long, isFavorite: Boolean) {}
     override suspend fun setNotebookArchived(notebookId: Long, archived: Boolean) {}
+    override suspend fun moveNotebookToTrash(notebookId: Long) {}
+    override suspend fun restoreNotebookFromTrash(notebookId: Long) {}
+    override suspend fun emptyNotebookTrash() {}
     override suspend fun deleteNotebook(notebookId: Long) {}
     override suspend fun markNotebookOpened(notebookId: Long) {}
     override suspend fun createNote(notebookId: Long, title: String, previewText: String, paperTemplate: PaperTemplate?): Long = 0L
@@ -175,5 +202,21 @@ private class FakeNotebooksRepository : ScholarRepository {
     override suspend fun toggleNotePinned(noteId: Long, isPinned: Boolean) {}
     override suspend fun deleteNote(noteId: Long) {}
     override suspend fun markNoteOpened(noteId: Long) {}
+    override suspend fun createSection(notebookId: Long, title: String): Long = 0L
+    override suspend fun renameSection(sectionId: Long, newTitle: String) {}
+    override suspend fun swapSectionOrder(firstSectionId: Long, secondSectionId: Long) {}
+    override suspend fun deleteSection(sectionId: Long) {}
+    override suspend fun createPage(notebookId: Long, sectionId: Long?, title: String, paperTemplate: PaperTemplate?, pageSize: PageSizePreset, backgroundColorArgb: Long): Long = 0L
+    override suspend fun duplicatePage(pageId: Long): Long? = null
+    override suspend fun swapPageOrder(firstPageId: Long, secondPageId: Long) {}
+    override suspend fun updatePageAppearance(pageId: Long, title: String?, paperTemplate: PaperTemplate?, backgroundColorArgb: Long?) {}
+    override suspend fun togglePageFavorite(pageId: Long, isFavorite: Boolean) {}
+    override suspend fun deletePage(pageId: Long) {}
+    override suspend fun addContentBlock(pageId: Long, blockType: ContentBlockType, payloadJson: String, plainText: String): Long = 0L
+    override suspend fun updateContentBlock(blockId: Long, payloadJson: String, plainText: String) {}
+    override suspend fun swapBlockOrder(firstBlockId: Long, secondBlockId: Long) {}
+    override suspend fun deleteContentBlock(blockId: Long) {}
+    override suspend fun attachTagToNotebook(notebookId: Long, tagName: String, colorArgb: Long) {}
+    override suspend fun detachTagFromNotebook(notebookId: Long, tagId: Long) {}
     override suspend fun seedStarterAcademicWorkspace() {}
 }

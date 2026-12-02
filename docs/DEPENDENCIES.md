@@ -17,5 +17,6 @@ All versions are centralized in [`gradle/libs.versions.toml`](../gradle/libs.ver
 | Room (`runtime`, `ktx`, `compiler`, `testing`) | `2.6.1` | Offline SQLite persistence with reactive `Flow` queries |
 | DataStore Preferences | `1.1.1` | Asynchronous key-value storage for theme, accent & defaults |
 | Kotlinx Coroutines (`core`, `android`, `test`) | `1.8.1` | Structured concurrency & deterministic coroutine testing |
-| Kotlinx Serialization JSON | `1.7.3` | Future structured block/stroke serialization foundation |
+| Kotlinx Serialization JSON | `1.7.3` | Structured block/stroke payload serialization |
 | JUnit 4 | `4.13.2` | JVM unit test execution |
+| Robolectric & AndroidX Test Core *(test-only)* | `4.13` / `1.6.1` | On-JVM SQLite Room `MIGRATION_1_2`, ForeignKey & DAO verification |

@@ -33,12 +33,59 @@ enum class PaperTemplate(val displayName: String, val subtitle: String) {
     GRID("Grid", "Square millimeter layout grid"),
     CORNELL("Cornell Notes", "Cue column, note canvas & summary"),
     MUSIC("Music Staff", "5-line manuscript staves"),
-    GRAPH_MATH("Math Graph", "Quadrant axes with major/minor grid");
+    GRAPH_MATH("Math Graph", "Quadrant axes with major/minor grid"),
+    CUSTOM("Custom Paper", "Configurable paper style and tint");
 
     companion object {
         fun fromNameOrDefault(raw: String): PaperTemplate =
             entries.firstOrNull { it.name == raw } ?: RULED
     }
+}
+
+@Serializable
+enum class PageSizePreset(
+    val label: String,
+    val widthDp: Float,
+    val heightDp: Float
+) {
+    A4("A4 Portrait", 595f, 842f),
+    LETTER("US Letter", 612f, 792f),
+    A5("A5 Compact", 420f, 595f),
+    SQUARE("Academic Square", 640f, 640f),
+    WIDESCREEN("Slide 16:9", 854f, 480f);
+
+    companion object {
+        fun matchingOrA4(widthDp: Float, heightDp: Float): PageSizePreset =
+            entries.firstOrNull {
+                kotlin.math.abs(it.widthDp - widthDp) < 2f &&
+                    kotlin.math.abs(it.heightDp - heightDp) < 2f
+            } ?: A4
+    }
+}
+
+@Serializable
+enum class ContentBlockType(val label: String) {
+    RICH_TEXT("Rich Text"),
+    HANDWRITING("Handwriting"),
+    EQUATION("Equation"),
+    IMAGE("Image"),
+    TABLE("Table"),
+    DRAWING("Drawing"),
+    SHAPE("Shape"),
+    ATTACHMENT("Attachment"),
+    GRAPH("Graph"),
+    AUDIO_REF("Audio Reference");
+
+    companion object {
+        fun fromNameOrDefault(raw: String): ContentBlockType =
+            entries.firstOrNull { it.name == raw } ?: RICH_TEXT
+    }
+}
+
+enum class LibraryBucket(val label: String) {
+    ACTIVE("Active"),
+    ARCHIVED("Archived"),
+    TRASH("Trash")
 }
 
 @Serializable
@@ -135,6 +182,7 @@ data class Folder(
 data class Notebook(
     val id: Long,
     val title: String,
+    val description: String = "",
     val subject: AcademicSubject,
     val folderId: Long?,
     val coverStyle: CoverStyle,
@@ -144,9 +192,59 @@ data class Notebook(
     val pageCount: Int,
     val isFavorite: Boolean,
     val isArchived: Boolean,
+    val isTrashed: Boolean = false,
+    val trashedAt: Long? = null,
     val createdAt: Long,
     val updatedAt: Long,
     val lastOpenedAt: Long
+)
+
+data class Section(
+    val id: Long,
+    val notebookId: Long,
+    val title: String,
+    val sortOrder: Int,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
+data class ScholarPage(
+    val id: Long,
+    val notebookId: Long,
+    val sectionId: Long?,
+    val noteId: Long? = null,
+    val title: String,
+    val pageNumber: Int,
+    val paperTemplate: PaperTemplate,
+    val widthDp: Float,
+    val heightDp: Float,
+    val backgroundColorArgb: Long,
+    val isFavorite: Boolean,
+    val isPinned: Boolean,
+    val isTrashed: Boolean = false,
+    val trashedAt: Long? = null,
+    val blockCount: Int = 0,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val lastOpenedAt: Long
+)
+
+data class ContentBlock(
+    val id: Long,
+    val pageId: Long,
+    val stableKey: String,
+    val blockType: ContentBlockType,
+    val payloadJson: String,
+    val plainText: String,
+    val sortOrder: Int,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
+data class Tag(
+    val id: Long,
+    val name: String,
+    val colorArgb: Long
 )
 
 data class NoteItem(
@@ -160,6 +258,8 @@ data class NoteItem(
     val isFavorite: Boolean,
     val isPinned: Boolean,
     val isArchived: Boolean,
+    val isTrashed: Boolean = false,
+    val trashedAt: Long? = null,
     val createdAt: Long,
     val updatedAt: Long,
     val lastOpenedAt: Long
@@ -183,12 +283,17 @@ data class StorageSummary(
     val filesBytes: Long,
     val notebookCount: Int,
     val noteCount: Int,
-    val folderCount: Int
+    val folderCount: Int,
+    val sectionCount: Int = 0,
+    val pageCount: Int = 0,
+    val trashedCount: Int = 0
 )
 
 data class GlobalSearchResults(
     val query: String,
     val notebooks: List<Notebook>,
     val notes: List<NoteItem>,
-    val folders: List<Folder>
+    val folders: List<Folder>,
+    val sections: List<Section> = emptyList(),
+    val pages: List<ScholarPage> = emptyList()
 )

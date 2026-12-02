@@ -102,7 +102,7 @@ internal fun HomeScreen(
     onPreviewTheme: (com.scholarnote.core.model.ThemeMode) -> Unit,
     onPreviewAccent: (com.scholarnote.core.model.AccentPreset) -> Unit,
     onCompleteOnboarding: (String, com.scholarnote.core.model.ThemeMode, com.scholarnote.core.model.AccentPreset, Boolean) -> Unit,
-    onCreateNotebook: (String, AcademicSubject, Long?, com.scholarnote.core.model.CoverStyle, Long, com.scholarnote.core.model.PaperTemplate) -> Unit,
+    onCreateNotebook: (String, String, AcademicSubject, Long?, com.scholarnote.core.model.CoverStyle, Long, com.scholarnote.core.model.PaperTemplate) -> Unit,
     onCreateNote: (Long, String, String, com.scholarnote.core.model.PaperTemplate) -> Unit,
     onToggleNotebookFavorite: (com.scholarnote.core.model.Notebook) -> Unit,
     onToggleNotePinned: (com.scholarnote.core.model.NoteItem) -> Unit,
@@ -448,8 +448,16 @@ internal fun HomeScreen(
     if (showCreateNotebookDialog) {
         NotebookEditorDialog(
             onDismiss = { showCreateNotebookDialog = false },
-            onConfirm = { title, subject, folderId, coverStyle, colorArgb, paperTemplate ->
-                onCreateNotebook(title, subject, folderId, coverStyle, colorArgb, paperTemplate)
+            onConfirm = { title, description, subject, folderId, coverStyle, colorArgb, paperTemplate ->
+                onCreateNotebook(
+                    title,
+                    description,
+                    subject,
+                    folderId,
+                    coverStyle,
+                    colorArgb,
+                    paperTemplate
+                )
                 showCreateNotebookDialog = false
             },
             availableFolders = uiState.folders,

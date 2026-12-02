@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Check
@@ -55,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scholarnote.core.designsystem.theme.LocalScholarColors
 import com.scholarnote.core.model.AcademicSubject
 import com.scholarnote.core.model.Folder
+import com.scholarnote.core.model.LibraryBucket
 import com.scholarnote.core.model.LibraryViewMode
 import com.scholarnote.core.model.Notebook
 import com.scholarnote.core.model.NotebookSortOption
@@ -81,7 +83,7 @@ fun NotebooksRoute(
         onNavigateToFolder = viewModel::navigateToFolder,
         onNavigateUp = viewModel::navigateUp,
         onSelectSubject = viewModel::selectSubject,
-        onSetShowArchived = viewModel::setShowArchived,
+        onSelectBucket = viewModel::selectBucket,
         onLibraryQueryChange = viewModel::setLibraryQuery,
         onSortOptionSelected = viewModel::setSortOption,
         onToggleViewMode = viewModel::toggleViewMode,
@@ -95,7 +97,10 @@ fun NotebooksRoute(
         onMoveNotebookLater = viewModel::moveNotebookLater,
         onToggleFavorite = viewModel::toggleFavorite,
         onToggleArchived = viewModel::toggleArchived,
-        onDeleteNotebook = viewModel::deleteNotebook,
+        onMoveNotebookToTrash = viewModel::moveNotebookToTrash,
+        onRestoreNotebookFromTrash = viewModel::restoreNotebookFromTrash,
+        onEmptyTrash = viewModel::emptyTrash,
+        onDeleteNotebookForever = viewModel::deleteNotebookForever,
         onOpenNotebook = { notebookId ->
             viewModel.openNotebook(notebookId)
             onOpenNotebook(notebookId)
@@ -110,34 +115,39 @@ internal fun NotebooksScreen(
     onNavigateToFolder: (Long?) -> Unit,
     onNavigateUp: () -> Unit,
     onSelectSubject: (AcademicSubject?) -> Unit,
-    onSetShowArchived: (Boolean) -> Unit,
+    onSelectBucket: (LibraryBucket) -> Unit,
     onLibraryQueryChange: (String) -> Unit,
     onSortOptionSelected: (NotebookSortOption) -> Unit,
     onToggleViewMode: () -> Unit,
     onCreateFolder: (String, AcademicSubject, Long) -> Unit,
     onRenameFolder: (Long, String) -> Unit,
     onDeleteFolder: (Folder) -> Unit,
-    onCreateNotebook: (String, AcademicSubject, Long?, com.scholarnote.core.model.CoverStyle, Long, com.scholarnote.core.model.PaperTemplate) -> Unit,
-    onUpdateNotebook: (Long, String, AcademicSubject, Long?, com.scholarnote.core.model.CoverStyle, Long, com.scholarnote.core.model.PaperTemplate) -> Unit,
+    onCreateNotebook: (String, String, AcademicSubject, Long?, com.scholarnote.core.model.CoverStyle, Long, com.scholarnote.core.model.PaperTemplate) -> Unit,
+    onUpdateNotebook: (Long, String, String, AcademicSubject, Long?, com.scholarnote.core.model.CoverStyle, Long, com.scholarnote.core.model.PaperTemplate) -> Unit,
     onDuplicateNotebook: (Long) -> Unit,
     onMoveNotebookEarlier: (Long) -> Unit,
     onMoveNotebookLater: (Long) -> Unit,
     onToggleFavorite: (Notebook) -> Unit,
     onToggleArchived: (Notebook) -> Unit,
-    onDeleteNotebook: (Long) -> Unit,
+    onMoveNotebookToTrash: (Long) -> Unit,
+    onRestoreNotebookFromTrash: (Long) -> Unit,
+    onEmptyTrash: () -> Unit,
+    onDeleteNotebookForever: (Long) -> Unit,
     onOpenNotebook: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scholarColors = LocalScholarColors.current
     var showCreateNotebookDialog by remember { mutableStateOf(false) }
     var editingNotebook by remember { mutableStateOf<Notebook?>(null) }
-    var notebookPendingDelete by remember { mutableStateOf<Notebook?>(null) }
+    var notebookPendingPermanentDelete by remember { mutableStateOf<Notebook?>(null) }
+    var confirmEmptyTrash by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var renamingFolder by remember { mutableStateOf<Folder?>(null) }
     var folderPendingDelete by remember { mutableStateOf<Folder?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
 
     val currentFolderName = uiState.breadcrumbs.lastOrNull()?.name
+    val isActiveBucket = uiState.libraryBucket == LibraryBucket.ACTIVE
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 166.dp),
@@ -158,7 +168,7 @@ internal fun NotebooksScreen(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (uiState.currentFolderId != null && !uiState.showArchived) {
+                    if (uiState.currentFolderId != null && isActiveBucket) {
                         IconButton(onClick = onNavigateUp) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
@@ -171,6 +181,7 @@ internal fun NotebooksScreen(
                         Text(
                             text = when {
                                 uiState.showArchived -> "Archived Notebooks"
+                                uiState.showTrash -> "Trash"
                                 currentFolderName != null -> currentFolderName
                                 else -> "Notebook Library"
                             },
@@ -179,10 +190,10 @@ internal fun NotebooksScreen(
                             color = scholarColors.inkPrimary
                         )
                         Text(
-                            text = if (uiState.showArchived) {
-                                "Restore or permanently remove archived binders"
-                            } else {
-                                "Organize academic binders, folders, and paper templates"
+                            text = when {
+                                uiState.showArchived -> "Restore or move archived binders back to Active Library"
+                                uiState.showTrash -> "Recover trashed notebooks or delete permanently"
+                                else -> "Organize academic binders, folders, and paper templates"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = scholarColors.mutedInk
@@ -190,25 +201,38 @@ internal fun NotebooksScreen(
                     }
                 }
 
-                if (!uiState.showArchived) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { showCreateFolderDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Outlined.CreateNewFolder,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Folder")
+                when {
+                    isActiveBucket -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { showCreateFolderDialog = true }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CreateNewFolder,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Folder")
+                            }
+                            Button(onClick = { showCreateNotebookDialog = true }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Notebook")
+                            }
                         }
-                        Button(onClick = { showCreateNotebookDialog = true }) {
+                    }
+                    uiState.showTrash && uiState.trashedCount > 0 -> {
+                        OutlinedButton(onClick = { confirmEmptyTrash = true }) {
                             Icon(
-                                imageVector = Icons.Outlined.Add,
+                                imageVector = Icons.Outlined.DeleteForever,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Notebook")
+                            Text("Empty Trash")
                         }
                     }
                 }
@@ -221,17 +245,31 @@ internal fun NotebooksScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = !uiState.showArchived,
-                        onClick = { onSetShowArchived(false) },
-                        label = { Text("Active Library") }
-                    )
-                    FilterChip(
-                        selected = uiState.showArchived,
-                        onClick = { onSetShowArchived(true) },
-                        label = { Text("Archived (${uiState.archivedCount})") }
-                    )
+                LazyRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    item {
+                        FilterChip(
+                            selected = uiState.libraryBucket == LibraryBucket.ACTIVE,
+                            onClick = { onSelectBucket(LibraryBucket.ACTIVE) },
+                            label = { Text("Active") }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = uiState.libraryBucket == LibraryBucket.ARCHIVED,
+                            onClick = { onSelectBucket(LibraryBucket.ARCHIVED) },
+                            label = { Text("Archived (${uiState.archivedCount})") }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = uiState.libraryBucket == LibraryBucket.TRASH,
+                            onClick = { onSelectBucket(LibraryBucket.TRASH) },
+                            label = { Text("Trash (${uiState.trashedCount})") }
+                        )
+                    }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -295,7 +333,7 @@ internal fun NotebooksScreen(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
-                placeholder = { Text("Filter current folder by title or discipline...") },
+                placeholder = { Text("Filter current view by title, description, or discipline...") },
                 leadingIcon = {
                     Icon(imageVector = Icons.Outlined.Search, contentDescription = null)
                 },
@@ -309,7 +347,7 @@ internal fun NotebooksScreen(
             )
         }
 
-        if (!uiState.showArchived && uiState.breadcrumbs.isNotEmpty()) {
+        if (isActiveBucket && uiState.breadcrumbs.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 LazyRow(
                     verticalAlignment = Alignment.CenterVertically,
@@ -351,7 +389,7 @@ internal fun NotebooksScreen(
             )
         }
 
-        if (!uiState.showArchived && uiState.childFolders.isNotEmpty()) {
+        if (isActiveBucket && uiState.childFolders.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 ScholarSectionHeader(
                     title = if (currentFolderName == null) "Folders" else "Subfolders",
@@ -377,7 +415,11 @@ internal fun NotebooksScreen(
 
         item(span = { GridItemSpan(maxLineSpan) }) {
             ScholarSectionHeader(
-                title = if (uiState.showArchived) "Archived Binders" else "Notebooks",
+                title = when (uiState.libraryBucket) {
+                    LibraryBucket.ACTIVE -> "Notebooks"
+                    LibraryBucket.ARCHIVED -> "Archived Binders"
+                    LibraryBucket.TRASH -> "Trashed Binders"
+                },
                 subtitle = "${uiState.visibleNotebooks.size} item(s) in current view"
             )
         }
@@ -385,24 +427,26 @@ internal fun NotebooksScreen(
         if (uiState.visibleNotebooks.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 EmptyWorkspaceCard(
-                    title = if (uiState.showArchived) {
-                        "No archived notebooks"
-                    } else {
-                        "No notebooks in this location"
+                    title = when (uiState.libraryBucket) {
+                        LibraryBucket.ACTIVE -> "No notebooks in this location"
+                        LibraryBucket.ARCHIVED -> "No archived notebooks"
+                        LibraryBucket.TRASH -> "Trash is empty"
                     },
-                    message = if (uiState.showArchived) {
-                        "Notebooks you archive from your library appear here safely until restored or deleted."
-                    } else {
-                        "Create a new notebook here or organize subfolders by semester, module, or research study."
+                    message = when (uiState.libraryBucket) {
+                        LibraryBucket.ACTIVE -> "Create a new notebook here or organize subfolders by semester, module, or research study."
+                        LibraryBucket.ARCHIVED -> "Notebooks you archive appear here safely until restored."
+                        LibraryBucket.TRASH -> "Moved notebooks appear here so you can restore them anytime or delete permanently."
                     },
-                    primaryActionLabel = if (uiState.showArchived) null else "Create Notebook",
-                    onPrimaryAction = if (uiState.showArchived) null else {
+                    primaryActionLabel = if (isActiveBucket) "Create Notebook" else null,
+                    onPrimaryAction = if (isActiveBucket) {
                         { showCreateNotebookDialog = true }
+                    } else {
+                        null
                     }
                 )
             }
         } else {
-            val allowManualReorder = !uiState.showArchived &&
+            val allowManualReorder = isActiveBucket &&
                 uiState.sortOption == NotebookSortOption.CUSTOM_ORDER &&
                 uiState.libraryQuery.isBlank()
 
@@ -428,29 +472,56 @@ internal fun NotebooksScreen(
                     null
                 }
 
+                val onEditAction = if (!uiState.showTrash) {
+                    { editingNotebook = notebook }
+                } else null
+                val onDuplicateAction = if (!uiState.showTrash) {
+                    { onDuplicateNotebook(notebook.id) }
+                } else null
+                val onArchiveAction = if (!uiState.showTrash) {
+                    { onToggleArchived(notebook) }
+                } else null
+                val onRestoreAction = if (uiState.showTrash) {
+                    { onRestoreNotebookFromTrash(notebook.id) }
+                } else null
+                val onDeleteAction: () -> Unit = if (uiState.showTrash) {
+                    { notebookPendingPermanentDelete = notebook }
+                } else {
+                    { onMoveNotebookToTrash(notebook.id) }
+                }
+                val deleteLabel = if (uiState.showTrash) "Delete forever" else "Move to Trash"
+
                 if (uiState.viewMode == LibraryViewMode.LIST) {
                     NotebookListRow(
                         notebook = notebook,
-                        onOpen = { onOpenNotebook(notebook.id) },
+                        onOpen = {
+                            if (!uiState.showTrash) onOpenNotebook(notebook.id)
+                        },
                         onToggleFavorite = { onToggleFavorite(notebook) },
-                        onEdit = { editingNotebook = notebook },
-                        onDuplicate = { onDuplicateNotebook(notebook.id) },
+                        onEdit = onEditAction,
+                        onDuplicate = onDuplicateAction,
                         onMoveEarlier = moveEarlier,
                         onMoveLater = moveLater,
-                        onToggleArchive = { onToggleArchived(notebook) },
-                        onDelete = { notebookPendingDelete = notebook }
+                        onToggleArchive = onArchiveAction,
+                        onRestore = onRestoreAction,
+                        onDelete = onDeleteAction,
+                        deleteActionLabel = deleteLabel
                     )
                 } else {
                     NotebookCard(
                         notebook = notebook,
-                        onOpen = { onOpenNotebook(notebook.id) },
+                        onOpen = {
+                            if (!uiState.showTrash) onOpenNotebook(notebook.id)
+                        },
                         onToggleFavorite = { onToggleFavorite(notebook) },
-                        onEdit = { editingNotebook = notebook },
-                        onDuplicate = { onDuplicateNotebook(notebook.id) },
+                        onEdit = onEditAction,
+                        onDuplicate = onDuplicateAction,
                         onMoveEarlier = moveEarlier,
                         onMoveLater = moveLater,
-                        onToggleArchive = { onToggleArchived(notebook) },
-                        onDelete = { notebookPendingDelete = notebook }
+                        onToggleArchive = onArchiveAction,
+                        onRestore = onRestoreAction,
+                        onDelete = onDeleteAction,
+                        deleteActionLabel = deleteLabel
                     )
                 }
             }
@@ -460,8 +531,16 @@ internal fun NotebooksScreen(
     if (showCreateNotebookDialog) {
         NotebookEditorDialog(
             onDismiss = { showCreateNotebookDialog = false },
-            onConfirm = { title, subject, folderId, coverStyle, colorArgb, paperTemplate ->
-                onCreateNotebook(title, subject, folderId, coverStyle, colorArgb, paperTemplate)
+            onConfirm = { title, description, subject, folderId, coverStyle, colorArgb, paperTemplate ->
+                onCreateNotebook(
+                    title,
+                    description,
+                    subject,
+                    folderId,
+                    coverStyle,
+                    colorArgb,
+                    paperTemplate
+                )
                 showCreateNotebookDialog = false
             },
             availableFolders = uiState.allFolders,
@@ -473,10 +552,11 @@ internal fun NotebooksScreen(
     editingNotebook?.let { target ->
         NotebookEditorDialog(
             onDismiss = { editingNotebook = null },
-            onConfirm = { title, subject, folderId, coverStyle, colorArgb, paperTemplate ->
+            onConfirm = { title, description, subject, folderId, coverStyle, colorArgb, paperTemplate ->
                 onUpdateNotebook(
                     target.id,
                     title,
+                    description,
                     subject,
                     folderId,
                     coverStyle,
@@ -490,14 +570,28 @@ internal fun NotebooksScreen(
         )
     }
 
-    notebookPendingDelete?.let { target ->
+    notebookPendingPermanentDelete?.let { target ->
         ConfirmDeleteDialog(
-            title = "Delete Notebook?",
-            message = "Delete \"${target.title}\" and all notes inside it from local device storage? This cannot be undone.",
-            onDismiss = { notebookPendingDelete = null },
+            title = "Delete Forever?",
+            message = "Permanently erase \"${target.title}\" and all sections, pages, and blocks inside it? This cannot be undone.",
+            confirmLabel = "Delete Forever",
+            onDismiss = { notebookPendingPermanentDelete = null },
             onConfirm = {
-                onDeleteNotebook(target.id)
-                notebookPendingDelete = null
+                onDeleteNotebookForever(target.id)
+                notebookPendingPermanentDelete = null
+            }
+        )
+    }
+
+    if (confirmEmptyTrash) {
+        ConfirmDeleteDialog(
+            title = "Empty Trash?",
+            message = "Permanently delete all ${uiState.trashedCount} notebook(s) currently in Trash? This cannot be undone.",
+            confirmLabel = "Empty Trash",
+            onDismiss = { confirmEmptyTrash = false },
+            onConfirm = {
+                onEmptyTrash()
+                confirmEmptyTrash = false
             }
         )
     }

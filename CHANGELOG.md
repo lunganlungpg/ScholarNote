@@ -1,6 +1,16 @@
 # Changelog
 
-## [Unreleased - Milestone 1] - Project Audit, Git Baseline & UI Polish
+## [0.3.0-notebook-engine] - Milestone 2: Notebook, Section, Page & Block Architecture
+
+### Added
+- Room Database v2 (`ScholarNoteDatabase`, exported schema `2.json`) introducing `SectionEntity`, `PageEntity`, `ContentBlockEntity`, `TagEntity`, and `NotebookTagCrossRef`.
+- Non-destructive `ScholarMigrations.MIGRATION_1_2` upgrading v1 notebooks/notes with `description`, `isTrashed`, `trashedAt`, and automatic backfill of starter sections, pages, and initial text blocks.
+- Recoverable **Trash** bucket in Notebook Library (`Move to Trash`, `Restore`, `Delete forever`, `Empty Trash`).
+- Upgraded `NotebookDetailScreen` with multi-section tabs, ordered pages (A4/Letter/A5/Square/16:9), tag chips, and Page Blocks inspector/creation.
+- Expanded `SearchScreen` to return matching Sections and Pages (including content block plain text).
+- Added Robolectric SQLite `MIGRATION_1_2` & ForeignKey tests (`ScholarDatabaseMigrationAndDaoTest`) and `NotebookDetailViewModelTest`.
+
+## [0.2.1-milestone1] - Milestone 1: Project Audit, Git Baseline & UI Polish
 
 ### Added
 - Existing project audit & enhancement roadmap ([docs/audit-report.md](docs/audit-report.md)), Git tag `v0.2.0-phase2`, and safety branch `backup/phase2-baseline`.

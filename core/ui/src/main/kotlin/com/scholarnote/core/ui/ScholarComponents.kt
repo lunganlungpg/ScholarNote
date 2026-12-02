@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.RestoreFromTrash
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Unarchive
@@ -153,15 +154,17 @@ fun NotebookCard(
     onToggleArchive: (() -> Unit)? = null,
     onMoveEarlier: (() -> Unit)? = null,
     onMoveLater: (() -> Unit)? = null,
-    onDelete: (() -> Unit)? = null
+    onRestore: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+    deleteActionLabel: String = "Delete"
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
     val scholarColors = LocalScholarColors.current
     val hasActions = onEdit != null ||
         onDuplicate != null ||
         onToggleArchive != null ||
         onMoveEarlier != null ||
         onMoveLater != null ||
+        onRestore != null ||
         onDelete != null
 
     Surface(
@@ -253,7 +256,9 @@ fun NotebookCard(
                         onMoveEarlier = onMoveEarlier,
                         onMoveLater = onMoveLater,
                         onToggleArchive = onToggleArchive,
-                        onDelete = onDelete
+                        onRestore = onRestore,
+                        onDelete = onDelete,
+                        deleteActionLabel = deleteActionLabel
                     )
                 }
             }
@@ -272,7 +277,9 @@ fun NotebookListRow(
     onToggleArchive: (() -> Unit)? = null,
     onMoveEarlier: (() -> Unit)? = null,
     onMoveLater: (() -> Unit)? = null,
-    onDelete: (() -> Unit)? = null
+    onRestore: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+    deleteActionLabel: String = "Delete"
 ) {
     val scholarColors = LocalScholarColors.current
     val hasActions = onEdit != null ||
@@ -280,6 +287,7 @@ fun NotebookListRow(
         onToggleArchive != null ||
         onMoveEarlier != null ||
         onMoveLater != null ||
+        onRestore != null ||
         onDelete != null
 
     Surface(
@@ -345,7 +353,9 @@ fun NotebookListRow(
                     onMoveEarlier = onMoveEarlier,
                     onMoveLater = onMoveLater,
                     onToggleArchive = onToggleArchive,
-                    onDelete = onDelete
+                    onRestore = onRestore,
+                    onDelete = onDelete,
+                    deleteActionLabel = deleteActionLabel
                 )
             }
         }
@@ -360,7 +370,9 @@ private fun NotebookActionsMenuButton(
     onMoveEarlier: (() -> Unit)?,
     onMoveLater: (() -> Unit)?,
     onToggleArchive: (() -> Unit)?,
-    onDelete: (() -> Unit)?
+    onRestore: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
+    deleteActionLabel: String
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val scholarColors = LocalScholarColors.current
@@ -439,11 +451,21 @@ private fun NotebookActionsMenuButton(
                     }
                 )
             }
+            onRestore?.let { action ->
+                DropdownMenuItem(
+                    text = { Text("Restore") },
+                    leadingIcon = { Icon(Icons.Outlined.RestoreFromTrash, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        action()
+                    }
+                )
+            }
             onDelete?.let { action ->
                 DropdownMenuItem(
                     text = {
                         Text(
-                            text = "Delete",
+                            text = deleteActionLabel,
                             color = MaterialTheme.colorScheme.error
                         )
                     },
@@ -690,6 +712,12 @@ fun StorageOverviewCard(
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Sections: ${summary.sectionCount}  •  Pages: ${summary.pageCount}  •  Trash: ${summary.trashedCount}",
+                style = MaterialTheme.typography.labelSmall,
+                color = scholarColors.inkPrimary
+            )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Room DB: ${Formatters.formatBytes(summary.databaseBytes)}  •  Workspace files: ${Formatters.formatBytes(summary.filesBytes)}",
                 style = MaterialTheme.typography.labelSmall,

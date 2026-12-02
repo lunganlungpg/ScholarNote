@@ -12,6 +12,7 @@ class ScholarModelsTest {
         assertEquals(AcademicSubject.OTHER, AcademicSubject.fromNameOrDefault("UNKNOWN_FIELD"))
 
         assertEquals(PaperTemplate.CORNELL, PaperTemplate.fromNameOrDefault("CORNELL"))
+        assertEquals(PaperTemplate.CUSTOM, PaperTemplate.fromNameOrDefault("CUSTOM"))
         assertEquals(PaperTemplate.RULED, PaperTemplate.fromNameOrDefault("LEGACY_GRID"))
 
         assertEquals(CoverStyle.OXFORD_LINEN, CoverStyle.fromNameOrDefault("OXFORD_LINEN"))
@@ -22,6 +23,12 @@ class ScholarModelsTest {
 
         assertEquals(AccentPreset.FOREST_SAGE, AccentPreset.fromNameOrDefault("FOREST_SAGE"))
         assertEquals(AccentPreset.OXFORD_NAVY, AccentPreset.fromNameOrDefault(null))
+
+        assertEquals(ContentBlockType.EQUATION, ContentBlockType.fromNameOrDefault("EQUATION"))
+        assertEquals(ContentBlockType.RICH_TEXT, ContentBlockType.fromNameOrDefault("UNSUPPORTED"))
+
+        assertEquals(PageSizePreset.LETTER, PageSizePreset.matchingOrA4(612f, 792f))
+        assertEquals(PageSizePreset.A4, PageSizePreset.matchingOrA4(999f, 999f))
     }
 
     @Test

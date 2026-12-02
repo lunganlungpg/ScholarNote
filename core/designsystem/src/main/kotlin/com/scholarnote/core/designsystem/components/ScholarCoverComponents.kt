@@ -110,6 +110,18 @@ fun PaperTemplatePreview(
                         drawLine(strokeColor.copy(alpha = alpha), Offset(0f, h * i / steps), Offset(w, h * i / steps), 1f)
                     }
                 }
+                PaperTemplate.CUSTOM -> {
+                    drawRect(
+                        color = marginAccent.copy(alpha = 0.25f),
+                        topLeft = Offset(w * 0.08f, h * 0.1f),
+                        size = androidx.compose.ui.geometry.Size(w * 0.84f, h * 0.8f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4f)
+                    )
+                    for (i in 1..4) {
+                        val y = h * (0.24f + i * 0.14f)
+                        drawLine(strokeColor.copy(alpha = 0.65f), Offset(w * 0.14f, y), Offset(w * 0.86f, y), 1f)
+                    }
+                }
             }
         }
     }

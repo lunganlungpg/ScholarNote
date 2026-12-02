@@ -43,6 +43,7 @@ data class FolderEntity(
 data class NotebookEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val title: String,
+    val description: String = "",
     val subject: String,
     val folderId: Long? = null,
     val coverStyle: String,
@@ -52,6 +53,8 @@ data class NotebookEntity(
     val pageCount: Int = 1,
     val isFavorite: Boolean = false,
     val isArchived: Boolean = false,
+    val isTrashed: Boolean = false,
+    val trashedAt: Long? = null,
     val createdAt: Long,
     val updatedAt: Long,
     val lastOpenedAt: Long
@@ -79,7 +82,142 @@ data class NoteEntity(
     val isFavorite: Boolean = false,
     val isPinned: Boolean = false,
     val isArchived: Boolean = false,
+    val isTrashed: Boolean = false,
+    val trashedAt: Long? = null,
     val createdAt: Long,
     val updatedAt: Long,
     val lastOpenedAt: Long
+)
+
+@Entity(
+    tableName = "sections",
+    foreignKeys = [
+        ForeignKey(
+            entity = NotebookEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["notebookId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("notebookId"), Index("sortOrder")]
+)
+data class SectionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val notebookId: Long,
+    val title: String,
+    val sortOrder: Int = 0,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
+@Entity(
+    tableName = "pages",
+    foreignKeys = [
+        ForeignKey(
+            entity = NotebookEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["notebookId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = SectionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["sectionId"],
+            onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = NoteEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["noteId"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [
+        Index("notebookId"),
+        Index("sectionId"),
+        Index("noteId"),
+        Index("pageNumber"),
+        Index("lastOpenedAt")
+    ]
+)
+data class PageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val notebookId: Long,
+    val sectionId: Long? = null,
+    val noteId: Long? = null,
+    val title: String,
+    val pageNumber: Int = 1,
+    val paperTemplate: String,
+    val widthDp: Float = 595f,
+    val heightDp: Float = 842f,
+    val backgroundColorArgb: Long = 0xFFFFFFFF,
+    val isFavorite: Boolean = false,
+    val isPinned: Boolean = false,
+    val isTrashed: Boolean = false,
+    val trashedAt: Long? = null,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val lastOpenedAt: Long
+)
+
+@Entity(
+    tableName = "content_blocks",
+    foreignKeys = [
+        ForeignKey(
+            entity = PageEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["pageId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index("pageId"),
+        Index("sortOrder"),
+        Index(value = ["stableKey"], unique = true)
+    ]
+)
+data class ContentBlockEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val pageId: Long,
+    val stableKey: String,
+    val blockType: String,
+    val payloadJson: String,
+    val plainText: String,
+    val sortOrder: Int = 0,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
+@Entity(
+    tableName = "tags",
+    indices = [Index(value = ["name"], unique = true)]
+)
+data class TagEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val colorArgb: Long
+)
+
+@Entity(
+    tableName = "notebook_tags",
+    primaryKeys = ["notebookId", "tagId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = NotebookEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["notebookId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = TagEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["tagId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("notebookId"), Index("tagId")]
+)
+data class NotebookTagCrossRef(
+    val notebookId: Long,
+    val tagId: Long
 )

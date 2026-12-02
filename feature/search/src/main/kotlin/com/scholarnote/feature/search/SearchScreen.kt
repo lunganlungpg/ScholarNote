@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Article
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.History
@@ -219,7 +221,9 @@ internal fun SearchScreen(
         } else if (
             uiState.results.notebooks.isEmpty() &&
             uiState.results.notes.isEmpty() &&
-            uiState.results.folders.isEmpty()
+            uiState.results.folders.isEmpty() &&
+            uiState.results.sections.isEmpty() &&
+            uiState.results.pages.isEmpty()
         ) {
             item {
                 EmptyWorkspaceCard(
@@ -265,6 +269,87 @@ internal fun SearchScreen(
                         onTogglePinned = { onToggleNotePinned(note) },
                         onToggleFavorite = { onToggleNoteFavorite(note) }
                     )
+                }
+            }
+
+            if (uiState.results.pages.isNotEmpty()) {
+                item {
+                    ScholarSectionHeader(
+                        title = "Matching Pages & Blocks",
+                        subtitle = "${uiState.results.pages.size} page(s)"
+                    )
+                }
+                items(uiState.results.pages, key = { "page_${it.id}" }) { page ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenNotebook(page.notebookId) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = scholarColors.paperElevated,
+                        border = BorderStroke(1.dp, scholarColors.paperBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Article,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Page ${page.pageNumber}: ${page.title}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = scholarColors.inkPrimary
+                                )
+                                Text(
+                                    text = "${page.paperTemplate.displayName} • ${page.blockCount} block(s)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scholarColors.mutedInk
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (uiState.results.sections.isNotEmpty()) {
+                item {
+                    ScholarSectionHeader(
+                        title = "Matching Sections",
+                        subtitle = "${uiState.results.sections.size} section(s)"
+                    )
+                }
+                items(uiState.results.sections, key = { "section_${it.id}" }) { section ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenNotebook(section.notebookId) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = scholarColors.paperElevated,
+                        border = BorderStroke(1.dp, scholarColors.paperBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Bookmarks,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = section.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = scholarColors.inkPrimary
+                            )
+                        }
+                    }
                 }
             }
 

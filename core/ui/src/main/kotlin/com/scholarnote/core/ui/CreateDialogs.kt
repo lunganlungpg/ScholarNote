@@ -50,13 +50,16 @@ import com.scholarnote.core.model.CoverStyle
 import com.scholarnote.core.model.Folder
 import com.scholarnote.core.model.Notebook
 import com.scholarnote.core.model.NotebookColorPalette
+import com.scholarnote.core.model.PageSizePreset
 import com.scholarnote.core.model.PaperTemplate
+import com.scholarnote.core.model.Section
 
 @Composable
 fun NotebookEditorDialog(
     onDismiss: () -> Unit,
     onConfirm: (
         title: String,
+        description: String,
         subject: AcademicSubject,
         folderId: Long?,
         coverStyle: CoverStyle,
@@ -69,6 +72,7 @@ fun NotebookEditorDialog(
     defaultPaperTemplate: PaperTemplate = PaperTemplate.DOTTED
 ) {
     var title by remember { mutableStateOf(existingNotebook?.title.orEmpty()) }
+    var description by remember { mutableStateOf(existingNotebook?.description.orEmpty()) }
     var subject by remember {
         mutableStateOf(existingNotebook?.subject ?: AcademicSubject.MATHEMATICS)
     }
@@ -126,6 +130,15 @@ fun NotebookEditorDialog(
                     label = { Text("Notebook title") },
                     placeholder = { Text("e.g., Linear Regression & Design") },
                     singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Description / course code (optional)") },
+                    placeholder = { Text("e.g., STAT 510 • Generalized Linear Models") },
+                    maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -273,6 +286,7 @@ fun NotebookEditorDialog(
                 onClick = {
                     onConfirm(
                         title.trim(),
+                        description.trim(),
                         subject,
                         selectedFolderId,
                         coverStyle,
@@ -486,7 +500,8 @@ fun ConfirmDeleteDialog(
     title: String,
     message: String,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit
+    onConfirm: () -> Unit,
+    confirmLabel: String = "Delete"
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -494,7 +509,245 @@ fun ConfirmDeleteDialog(
         text = { Text(message, style = MaterialTheme.typography.bodyMedium) },
         confirmButton = {
             Button(onClick = onConfirm) {
-                Text("Delete")
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+fun SectionEditorDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (title: String) -> Unit,
+    initialTitle: String = "",
+    isRename: Boolean = false
+) {
+    var title by remember { mutableStateOf(initialTitle) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (isRename) "Rename Section" else "Create Section",
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Section title") },
+                placeholder = { Text("e.g., Week 3 Lectures / Lab Protocols") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Button(
+                enabled = title.trim().isNotEmpty(),
+                onClick = { onConfirm(title.trim()) }
+            ) {
+                Text(if (isRename) "Save" else "Create")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+fun CreatePageDialog(
+    sections: List<Section>,
+    initialSectionId: Long?,
+    defaultPaperTemplate: PaperTemplate,
+    onDismiss: () -> Unit,
+    onConfirm: (
+        sectionId: Long?,
+        title: String,
+        paperTemplate: PaperTemplate,
+        pageSize: PageSizePreset
+    ) -> Unit
+) {
+    var selectedSectionId by remember {
+        mutableStateOf(initialSectionId ?: sections.firstOrNull()?.id)
+    }
+    var title by remember { mutableStateOf("") }
+    var paperTemplate by remember { mutableStateOf(defaultPaperTemplate) }
+    var pageSize by remember { mutableStateOf(PageSizePreset.A4) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New Page", fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Page title (optional)") },
+                    placeholder = { Text("e.g., Derivation of Normal Equations") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (sections.isNotEmpty()) {
+                    Text(
+                        text = "Section",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(sections) { sec ->
+                            FilterChip(
+                                selected = selectedSectionId == sec.id,
+                                onClick = { selectedSectionId = sec.id },
+                                label = { Text(sec.title) }
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Page size",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(PageSizePreset.entries) { preset ->
+                        FilterChip(
+                            selected = pageSize == preset,
+                            onClick = { pageSize = preset },
+                            label = { Text(preset.label) }
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Paper template",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(PaperTemplate.entries) { candidate ->
+                        val selected = paperTemplate == candidate
+                        Surface(
+                            modifier = Modifier
+                                .width(84.dp)
+                                .clickable { paperTemplate = candidate },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                }
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                PaperTemplatePreview(
+                                    template = candidate,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(58.dp)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = candidate.displayName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirm(selectedSectionId, title.trim(), paperTemplate, pageSize)
+                }
+            ) {
+                Text("Add Page")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+fun AddTagDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, colorArgb: Long) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var colorArgb by remember { mutableLongStateOf(NotebookColorPalette.presets.first().second) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Notebook Tag", fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Tag label") },
+                    placeholder = { Text("e.g., Exam Prep, Lab 2, Thesis") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(NotebookColorPalette.presets) { (label, presetArgb) ->
+                        val selected = colorArgb == presetArgb
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(Color(presetArgb))
+                                .border(
+                                    width = if (selected) 2.5.dp else 1.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.6f),
+                                    shape = CircleShape
+                                )
+                                .clickable { colorArgb = presetArgb },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = label,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = name.trim().isNotEmpty(),
+                onClick = { onConfirm(name.trim(), colorArgb) }
+            ) {
+                Text("Add")
             }
         },
         dismissButton = {
