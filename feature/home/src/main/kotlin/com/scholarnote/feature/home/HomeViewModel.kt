@@ -33,6 +33,7 @@ data class HomeUiState(
     val favoriteNotebooks: List<Notebook> = emptyList(),
     val pinnedNotes: List<NoteItem> = emptyList(),
     val recentNotes: List<NoteItem> = emptyList(),
+    val recentlyEditedNotes: List<NoteItem> = emptyList(),
     val favoriteNotes: List<NoteItem> = emptyList(),
     val storageSummary: StorageSummary = StorageSummary(
         totalUsedBytes = 0L,
@@ -84,7 +85,7 @@ class HomeViewModel @Inject constructor(
 
     private val noteSliceFlow = combine(
         scholarRepository.observePinnedNotes(),
-        scholarRepository.observeRecentNotes(limit = 12),
+        scholarRepository.observeRecentNotes(limit = 24),
         scholarRepository.observeFavoriteNotes()
     ) { pinned, recent, favorites ->
         HomeNoteSlice(
@@ -112,9 +113,14 @@ class HomeViewModel @Inject constructor(
             noteSlice.pinnedNotes.filter { it.subject == filter }
         } ?: noteSlice.pinnedNotes
 
-        val filteredRecentNotes = subject?.let { filter ->
+        val filteredNotesAll = subject?.let { filter ->
             noteSlice.recentNotes.filter { it.subject == filter }
         } ?: noteSlice.recentNotes
+
+        val filteredRecentNotes = filteredNotesAll.take(10)
+        val filteredRecentlyEditedNotes = filteredNotesAll
+            .sortedByDescending { it.updatedAt }
+            .take(6)
 
         val filteredFavoriteNotes = subject?.let { filter ->
             noteSlice.favoriteNotes.filter { it.subject == filter }
@@ -130,6 +136,7 @@ class HomeViewModel @Inject constructor(
             favoriteNotebooks = filteredFavoriteNotebooks,
             pinnedNotes = filteredPinnedNotes,
             recentNotes = filteredRecentNotes,
+            recentlyEditedNotes = filteredRecentlyEditedNotes,
             favoriteNotes = filteredFavoriteNotes,
             storageSummary = notebookSlice.storageSummary
         )

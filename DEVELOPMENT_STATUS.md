@@ -1,40 +1,38 @@
 # ScholarNote Development Status
 
-Last updated: Phase 2 Baseline (`v0.2.0-phase2`)
+Last updated: Milestone 1 Complete (on top of `v0.2.0-phase2`)
 
-This file tracks verified, tested implementation progress vs. planned future phases. Unimplemented features are never presented as active.
+This file tracks verified, tested implementation progress vs. planned future milestones. Unimplemented features are never presented as active.
 
 ## Completed & Verified
 
-### Phase 1 — Foundation & Architecture
-- [x] Multi-module Gradle setup (`:app`, 8 `:core:*` modules, 5 `:feature:*` modules) with Version Catalog (`gradle/libs.versions.toml`)
-- [x] Strict offline-first persistence layer: Room Database (`FolderEntity`, `NotebookEntity`, `NoteEntity`), DAOs, and transactional repository (`OfflineFirstScholarRepository`)
-- [x] DataStore Preferences (`UserPreferencesDataSource`) for theme mode, accent ink, researcher name, default paper template, recent searches, and opt-in toggles
-- [x] Local disk measurement (`LocalStorageManager`) without requiring network or cloud credentials
-- [x] Material 3 Design System (`ScholarNoteTheme`) with Light, Dark, Warm Paper, and System modes plus 6 accent palettes and vector paper/cover artwork Canvas components
+### Baseline Phases 1 & 2 (`v0.2.0-phase2`)
+- [x] Multi-module Clean Architecture + MVVM (`:app`, 8 `:core:*`, 5 `:feature:*`) with Room `2.6.1`, DataStore `1.1.1`, Hilt `2.52`, Compose Material 3
+- [x] Offline-first persistence (`FolderEntity`, `NotebookEntity`, `NoteEntity`) + DataStore user preferences
+- [x] Light (`Clean White`), `Warm Paper`, Dark (`Midnight Ink`), System themes + 6 accent palettes + responsive `NavigationBar`/`NavigationRail`
+- [x] Onboarding, Home Dashboard, Notebook Library (covers, paper templates, nested folders/breadcrumbs, archive/duplicate/reorder/delete), Binder Detail, Global Search, Tools Roadmap, Settings
 
-### Phase 2 — Premium UI, Dashboard, Library, Navigation & Search
-- [x] First-launch Welcome & Onboarding experience (blank desk vs. Room-backed starter academic workspace)
-- [x] Goodnotes-style Dashboard (`HomeRoute`) with recent notebooks, favorite notebooks, pinned notes, recent notes, discipline filter chips, Quick Create actions, and storage card
-- [x] Notebook Library (`NotebooksRoute`) with hierarchical folders/subfolders, breadcrumbs, responsive adaptive grid, custom cover styles & paper templates, duplicate, reorder, rename, archive, and confirmed deletion
-- [x] Notebook Binder detail screen (`NotebookDetailRoute`) with persistent note creation, metadata inspection, pin/favorite/delete
-- [x] Global offline search (`SearchRoute`) with debounced Room queries, saved recent searches, and discipline shortcuts
-- [x] Responsive `NavigationBar` (phones) + `NavigationRail` (tablets) across Home, Notebooks, Search, Tools, Settings
-- [x] Honest Tools roadmap hub (`ToolsRoute`) and working Settings (`SettingsRoute`)
+### Milestone 1 — Project Audit, Git Baseline & UI Polish
+- [x] Full existing codebase audit & enhancement roadmap documented in [docs/audit-report.md](docs/audit-report.md)
+- [x] Baseline Git tag `v0.2.0-phase2` and safety branch `backup/phase2-baseline`
+- [x] Android 13+ monochrome adaptive launcher icon (`ic_launcher_monochrome.xml`) and `mipmap-anydpi` cleanup
+- [x] Home Dashboard enhancements: live formatted date/time header, interactive Subject Shortcuts shelf, and `Recently Edited` notes section
+- [x] Notebook Library enhancements: Grid / List view switcher (`NotebookCard` & `NotebookListRow`), multi-mode Sort menu (`Custom Order`, `Recently Opened`, `Last Modified`, `Newest Created`, `Title A–Z`), and instant current-folder search filter
 
 ---
 
-## Upcoming Phases
+## Upcoming Milestones (Prompt v2.0 Roadmap)
 
-| Phase | Scope | Status |
+| Milestone | Scope | Status |
 |---|---|---|
-| Phase 3 | Rich Text Note Editor & Auto-Save (blocks, checklists, tables, headings, debounce recovery) | Planned |
-| Phase 4 | Handwriting & Stylus Canvas (pen engines, pressure, palm rejection, lasso, undo/redo, page templates) | Planned |
-| Phase 5 | Multi-Page Infinite Canvas, Page Management & Open Notebook Tabs | Planned |
-| Phase 6 | Mathematics, Visual & LaTeX Equation Engine & Statistics Toolkit | Planned |
-| Phase 7 | Science Workspaces (Physics units/constants, Chemistry equations/periodic table, Biology diagrams) | Planned |
-| Phase 8 | Graphing Module & PDF Document Import/Ink Annotation/Export | Planned |
-| Phase 9 | Search Indexing Enhancements, Tags, Bookmarks & Local Backup Export | Planned |
-| Phase 10 | Optional Cloud Sync & Optional AI Study Assistant (strictly opt-in) | Planned |
-| Phase 11 | Tablet Multi-Window, Stylus Hardware Tuning & Performance Profiling | Planned |
-| Phase 12 | End-to-End QA, Release Signing Configuration & Final APK Packaging | Planned |
+| Milestone 2 | Complete Notebook -> Section -> Page -> Content Block DB architecture, Room `v1 -> v2` migration, Tags & Trash | Next |
+| Milestone 3 | Functional Rich Text Page Editor, Undo/Redo & Debounced Auto-Save / Recovery | Planned |
+| Milestone 4 | Goodnotes-Style Handwriting & Stylus Canvas (5 pens, lasso, eraser, caching, templates) | Planned |
+| Milestone 5 | Offline Mathematical Equation & LaTeX Editor + Symbol Keyboard | Planned |
+| Milestone 6 | Validated Advanced Statistics & Research Tables Workspace | Planned |
+| Milestone 7 | Physics, Chemistry, Biology, Engineering, Agriculture Tools & Graphing Engine | Planned |
+| Milestone 8 | PDF Research Workspace (view, highlight, ink annotations, bookmarks, export) | Planned |
+| Milestone 9 | Offline FTS Search, Local Backup/Restore & Optional Sync Queue Contracts | Planned |
+| Milestone 10 | Optional Opt-In AI Assistant Interfaces | Planned |
+| Milestone 11 | Full QA, Stylus/Tablet Optimization & Performance Profiling | Planned |
+| Milestone 12 | Beta & Signed Release APK Packaging (`v1.0.0-release`) | Planned |

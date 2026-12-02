@@ -94,6 +94,19 @@ enum class MainTab(val label: String) {
     SETTINGS("Settings")
 }
 
+enum class NotebookSortOption(val label: String) {
+    CUSTOM_ORDER("Custom Order"),
+    RECENTLY_OPENED("Recently Opened"),
+    LAST_MODIFIED("Last Modified"),
+    NEWEST_CREATED("Newest Created"),
+    TITLE_ASC("Title A–Z")
+}
+
+enum class LibraryViewMode(val label: String) {
+    GRID("Grid"),
+    LIST("List")
+}
+
 object NotebookColorPalette {
     val presets: List<Pair<String, Long>> = listOf(
         "Oxford Navy" to 0xFF1D3557,

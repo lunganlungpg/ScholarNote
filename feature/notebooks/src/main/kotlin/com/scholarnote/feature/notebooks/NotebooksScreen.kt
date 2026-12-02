@@ -2,6 +2,7 @@ package com.scholarnote.feature.notebooks
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,17 +18,27 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,13 +55,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scholarnote.core.designsystem.theme.LocalScholarColors
 import com.scholarnote.core.model.AcademicSubject
 import com.scholarnote.core.model.Folder
+import com.scholarnote.core.model.LibraryViewMode
 import com.scholarnote.core.model.Notebook
+import com.scholarnote.core.model.NotebookSortOption
 import com.scholarnote.core.ui.ConfirmDeleteDialog
 import com.scholarnote.core.ui.EmptyWorkspaceCard
 import com.scholarnote.core.ui.FolderChipCard
 import com.scholarnote.core.ui.FolderEditorDialog
 import com.scholarnote.core.ui.NotebookCard
 import com.scholarnote.core.ui.NotebookEditorDialog
+import com.scholarnote.core.ui.NotebookListRow
 import com.scholarnote.core.ui.ScholarSectionHeader
 import com.scholarnote.core.ui.SubjectFilterRow
 
@@ -68,6 +82,9 @@ fun NotebooksRoute(
         onNavigateUp = viewModel::navigateUp,
         onSelectSubject = viewModel::selectSubject,
         onSetShowArchived = viewModel::setShowArchived,
+        onLibraryQueryChange = viewModel::setLibraryQuery,
+        onSortOptionSelected = viewModel::setSortOption,
+        onToggleViewMode = viewModel::toggleViewMode,
         onCreateFolder = viewModel::createFolder,
         onRenameFolder = viewModel::renameFolder,
         onDeleteFolder = viewModel::deleteFolder,
@@ -94,6 +111,9 @@ internal fun NotebooksScreen(
     onNavigateUp: () -> Unit,
     onSelectSubject: (AcademicSubject?) -> Unit,
     onSetShowArchived: (Boolean) -> Unit,
+    onLibraryQueryChange: (String) -> Unit,
+    onSortOptionSelected: (NotebookSortOption) -> Unit,
+    onToggleViewMode: () -> Unit,
     onCreateFolder: (String, AcademicSubject, Long) -> Unit,
     onRenameFolder: (Long, String) -> Unit,
     onDeleteFolder: (Folder) -> Unit,
@@ -115,6 +135,7 @@ internal fun NotebooksScreen(
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var renamingFolder by remember { mutableStateOf<Folder?>(null) }
     var folderPendingDelete by remember { mutableStateOf<Folder?>(null) }
+    var showSortMenu by remember { mutableStateOf(false) }
 
     val currentFolderName = uiState.breadcrumbs.lastOrNull()?.name
 
@@ -197,19 +218,95 @@ internal fun NotebooksScreen(
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = !uiState.showArchived,
-                    onClick = { onSetShowArchived(false) },
-                    label = { Text("Active Library") }
-                )
-                FilterChip(
-                    selected = uiState.showArchived,
-                    onClick = { onSetShowArchived(true) },
-                    label = { Text("Archived (${uiState.archivedCount})") }
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !uiState.showArchived,
+                        onClick = { onSetShowArchived(false) },
+                        label = { Text("Active Library") }
+                    )
+                    FilterChip(
+                        selected = uiState.showArchived,
+                        onClick = { onSetShowArchived(true) },
+                        label = { Text("Archived (${uiState.archivedCount})") }
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        OutlinedButton(onClick = { showSortMenu = true }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.Sort,
+                                contentDescription = "Sort notebooks",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = uiState.sortOption.label,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showSortMenu,
+                            onDismissRequest = { showSortMenu = false }
+                        ) {
+                            NotebookSortOption.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.label) },
+                                    trailingIcon = if (uiState.sortOption == option) {
+                                        { Icon(Icons.Rounded.Check, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        showSortMenu = false
+                                        onSortOptionSelected(option)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    IconButton(onClick = onToggleViewMode) {
+                        Icon(
+                            imageVector = if (uiState.viewMode == LibraryViewMode.GRID) {
+                                Icons.AutoMirrored.Outlined.ViewList
+                            } else {
+                                Icons.Outlined.GridView
+                            },
+                            contentDescription = if (uiState.viewMode == LibraryViewMode.GRID) {
+                                "Switch to list view"
+                            } else {
+                                "Switch to grid view"
+                            },
+                            tint = scholarColors.inkPrimary
+                        )
+                    }
+                }
             }
+        }
+
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            OutlinedTextField(
+                value = uiState.libraryQuery,
+                onValueChange = onLibraryQueryChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                placeholder = { Text("Filter current folder by title or discipline...") },
+                leadingIcon = {
+                    Icon(imageVector = Icons.Outlined.Search, contentDescription = null)
+                },
+                trailingIcon = {
+                    if (uiState.libraryQuery.isNotEmpty()) {
+                        IconButton(onClick = { onLibraryQueryChange("") }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Clear filter")
+                        }
+                    }
+                }
+            )
         }
 
         if (!uiState.showArchived && uiState.breadcrumbs.isNotEmpty()) {
@@ -305,29 +402,57 @@ internal fun NotebooksScreen(
                 )
             }
         } else {
+            val allowManualReorder = !uiState.showArchived &&
+                uiState.sortOption == NotebookSortOption.CUSTOM_ORDER &&
+                uiState.libraryQuery.isBlank()
+
             itemsIndexed(
                 items = uiState.visibleNotebooks,
-                key = { _, nb -> "nb_${nb.id}" }
+                key = { _, nb -> "nb_${nb.id}" },
+                span = { _, _ ->
+                    if (uiState.viewMode == LibraryViewMode.LIST) {
+                        GridItemSpan(maxLineSpan)
+                    } else {
+                        GridItemSpan(1)
+                    }
+                }
             ) { index, notebook ->
-                NotebookCard(
-                    notebook = notebook,
-                    onOpen = { onOpenNotebook(notebook.id) },
-                    onToggleFavorite = { onToggleFavorite(notebook) },
-                    onEdit = { editingNotebook = notebook },
-                    onDuplicate = { onDuplicateNotebook(notebook.id) },
-                    onMoveEarlier = if (!uiState.showArchived && index > 0) {
-                        { onMoveNotebookEarlier(notebook.id) }
-                    } else {
-                        null
-                    },
-                    onMoveLater = if (!uiState.showArchived && index < uiState.visibleNotebooks.lastIndex) {
-                        { onMoveNotebookLater(notebook.id) }
-                    } else {
-                        null
-                    },
-                    onToggleArchive = { onToggleArchived(notebook) },
-                    onDelete = { notebookPendingDelete = notebook }
-                )
+                val moveEarlier = if (allowManualReorder && index > 0) {
+                    { onMoveNotebookEarlier(notebook.id) }
+                } else {
+                    null
+                }
+                val moveLater = if (allowManualReorder && index < uiState.visibleNotebooks.lastIndex) {
+                    { onMoveNotebookLater(notebook.id) }
+                } else {
+                    null
+                }
+
+                if (uiState.viewMode == LibraryViewMode.LIST) {
+                    NotebookListRow(
+                        notebook = notebook,
+                        onOpen = { onOpenNotebook(notebook.id) },
+                        onToggleFavorite = { onToggleFavorite(notebook) },
+                        onEdit = { editingNotebook = notebook },
+                        onDuplicate = { onDuplicateNotebook(notebook.id) },
+                        onMoveEarlier = moveEarlier,
+                        onMoveLater = moveLater,
+                        onToggleArchive = { onToggleArchived(notebook) },
+                        onDelete = { notebookPendingDelete = notebook }
+                    )
+                } else {
+                    NotebookCard(
+                        notebook = notebook,
+                        onOpen = { onOpenNotebook(notebook.id) },
+                        onToggleFavorite = { onToggleFavorite(notebook) },
+                        onEdit = { editingNotebook = notebook },
+                        onDuplicate = { onDuplicateNotebook(notebook.id) },
+                        onMoveEarlier = moveEarlier,
+                        onMoveLater = moveLater,
+                        onToggleArchive = { onToggleArchived(notebook) },
+                        onDelete = { notebookPendingDelete = notebook }
+                    )
+                }
             }
         }
     }

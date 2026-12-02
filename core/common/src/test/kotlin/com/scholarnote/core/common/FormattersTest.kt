@@ -1,6 +1,8 @@
 package com.scholarnote.core.common
 
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FormattersTest {
@@ -22,5 +24,16 @@ class FormattersTest {
         assertEquals("15m ago", Formatters.formatRelativeTime(now - 15 * 60_000L, now))
         assertEquals("3h ago", Formatters.formatRelativeTime(now - 3 * 3_600_000L, now))
         assertEquals("2d ago", Formatters.formatRelativeTime(now - 2 * 86_400_000L, now))
+    }
+
+    @Test
+    fun `formatHeaderDateTime outputs human readable date and time in UTC`() {
+        val epochMs = 1_735_689_600_000L // 2025-01-01 00:00:00 UTC (Wednesday)
+        val formatted = Formatters.formatHeaderDateTime(
+            epochMs = epochMs,
+            timeZone = TimeZone.getTimeZone("UTC")
+        )
+        assertTrue(formatted.contains("Wednesday"))
+        assertTrue(formatted.contains("Jan 1, 2025"))
     }
 }

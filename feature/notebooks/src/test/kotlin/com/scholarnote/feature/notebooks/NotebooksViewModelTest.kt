@@ -7,8 +7,10 @@ import com.scholarnote.core.model.AccentPreset
 import com.scholarnote.core.model.CoverStyle
 import com.scholarnote.core.model.Folder
 import com.scholarnote.core.model.GlobalSearchResults
+import com.scholarnote.core.model.LibraryViewMode
 import com.scholarnote.core.model.NoteItem
 import com.scholarnote.core.model.Notebook
+import com.scholarnote.core.model.NotebookSortOption
 import com.scholarnote.core.model.PaperTemplate
 import com.scholarnote.core.model.StorageSummary
 import com.scholarnote.core.model.ThemeMode
@@ -85,6 +87,28 @@ class NotebooksViewModelTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun `sort filter and viewMode update visibleNotebooks cleanly`() = runTest {
+        val repo = FakeNotebooksRepository()
+        val prefs = FakeNotebooksPrefs()
+        val viewModel = NotebooksViewModel(repo, prefs)
+        val collectJob = backgroundScope.launch(testDispatcher) {
+            viewModel.uiState.collect()
+        }
+
+        assertEquals(LibraryViewMode.GRID, viewModel.uiState.value.viewMode)
+        viewModel.toggleViewMode()
+        assertEquals(LibraryViewMode.LIST, viewModel.uiState.value.viewMode)
+
+        viewModel.setSortOption(NotebookSortOption.NEWEST_CREATED)
+        assertEquals(listOf(2L, 1L), viewModel.uiState.value.visibleNotebooks.map { it.id })
+
+        viewModel.setLibraryQuery("II")
+        assertEquals(listOf(2L), viewModel.uiState.value.visibleNotebooks.map { it.id })
+
+        collectJob.cancel()
+    }
 }
 
 private class FakeNotebooksPrefs : PreferencesRepository {
@@ -112,9 +136,9 @@ private class FakeNotebooksRepository : ScholarRepository {
 
     private val active = MutableStateFlow(
         listOf(
-            Notebook(1L, "Calculus I", AcademicSubject.MATHEMATICS, null, CoverStyle.CLASSIC_SPINE, 0xFF1E3A5F, PaperTemplate.GRID, 0, 1, false, false, 1L, 1L, 1L),
-            Notebook(2L, "Calculus II", AcademicSubject.MATHEMATICS, null, CoverStyle.CLASSIC_SPINE, 0xFF1E3A5F, PaperTemplate.GRID, 1, 1, false, false, 1L, 1L, 1L),
-            Notebook(3L, "Electrodynamics", AcademicSubject.PHYSICS, 20L, CoverStyle.CLASSIC_SPINE, 0xFF2C5282, PaperTemplate.DOTTED, 2, 1, false, false, 1L, 1L, 1L)
+            Notebook(1L, "Calculus I", AcademicSubject.MATHEMATICS, null, CoverStyle.CLASSIC_SPINE, 0xFF1E3A5F, PaperTemplate.GRID, 0, 1, false, false, 100L, 100L, 100L),
+            Notebook(2L, "Calculus II", AcademicSubject.MATHEMATICS, null, CoverStyle.CLASSIC_SPINE, 0xFF1E3A5F, PaperTemplate.GRID, 1, 1, false, false, 200L, 200L, 200L),
+            Notebook(3L, "Electrodynamics", AcademicSubject.PHYSICS, 20L, CoverStyle.CLASSIC_SPINE, 0xFF2C5282, PaperTemplate.DOTTED, 2, 1, false, false, 300L, 300L, 300L)
         )
     )
 

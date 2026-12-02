@@ -97,6 +97,24 @@ class HomeViewModelTest {
         assertTrue(prefsBlank.state.value.onboardingCompleted)
         assertEquals("Researcher", prefsBlank.state.value.researcherName)
     }
+
+    @Test
+    fun `recentlyEditedNotes sorts notes by updatedAt descending`() = runTest {
+        val repo = FakeHomeRepository()
+        val prefs = FakeHomePreferencesRepository()
+        val viewModel = HomeViewModel(repo, prefs)
+        val collectJob = backgroundScope.launch(testDispatcher) {
+            viewModel.uiState.collect()
+        }
+
+        val editedIds = viewModel.uiState.value.recentlyEditedNotes.map { it.id }
+        assertEquals(listOf(102L, 101L), editedIds)
+
+        viewModel.selectSubject(AcademicSubject.MATHEMATICS)
+        assertEquals(listOf(101L), viewModel.uiState.value.recentlyEditedNotes.map { it.id })
+
+        collectJob.cancel()
+    }
 }
 
 private class FakeHomePreferencesRepository : PreferencesRepository {
@@ -169,6 +187,41 @@ private class FakeHomeRepository : ScholarRepository {
         )
     )
 
+    private val notes = MutableStateFlow(
+        listOf(
+            NoteItem(
+                id = 101L,
+                notebookId = 1L,
+                notebookTitle = "Linear Algebra",
+                title = "Eigenvalues",
+                previewText = "Spectral theory",
+                subject = AcademicSubject.MATHEMATICS,
+                paperTemplate = PaperTemplate.GRID,
+                isFavorite = false,
+                isPinned = false,
+                isArchived = false,
+                createdAt = 10L,
+                updatedAt = 300L,
+                lastOpenedAt = 500L
+            ),
+            NoteItem(
+                id = 102L,
+                notebookId = 2L,
+                notebookTitle = "Regression",
+                title = "ANOVA F-test",
+                previewText = "Variance decomposition",
+                subject = AcademicSubject.STATISTICS,
+                paperTemplate = PaperTemplate.DOTTED,
+                isFavorite = true,
+                isPinned = true,
+                isArchived = false,
+                createdAt = 20L,
+                updatedAt = 900L,
+                lastOpenedAt = 200L
+            )
+        )
+    )
+
     override fun observeFolders(): Flow<List<Folder>> = MutableStateFlow(emptyList())
     override fun observeActiveNotebooks(): Flow<List<Notebook>> = notebooks
     override fun observeArchivedNotebooks(): Flow<List<Notebook>> = MutableStateFlow(emptyList())
@@ -179,7 +232,7 @@ private class FakeHomeRepository : ScholarRepository {
         notebooks.map { list -> list.firstOrNull { it.id == notebookId } }
     override fun observeNotesForNotebook(notebookId: Long): Flow<List<NoteItem>> =
         MutableStateFlow(emptyList())
-    override fun observeRecentNotes(limit: Int): Flow<List<NoteItem>> = MutableStateFlow(emptyList())
+    override fun observeRecentNotes(limit: Int): Flow<List<NoteItem>> = notes
     override fun observePinnedNotes(): Flow<List<NoteItem>> = MutableStateFlow(emptyList())
     override fun observeFavoriteNotes(): Flow<List<NoteItem>> = MutableStateFlow(emptyList())
     override fun observeStorageSummary(): Flow<StorageSummary> =

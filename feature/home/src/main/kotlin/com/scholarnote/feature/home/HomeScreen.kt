@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.scholarnote.core.common.Formatters
 import com.scholarnote.core.designsystem.theme.LocalScholarColors
 import com.scholarnote.core.model.AcademicSubject
 import com.scholarnote.core.ui.CreateNoteDialog
@@ -55,6 +56,7 @@ import com.scholarnote.core.ui.NotebookEditorDialog
 import com.scholarnote.core.ui.ScholarSectionHeader
 import com.scholarnote.core.ui.StorageOverviewCard
 import com.scholarnote.core.ui.SubjectFilterRow
+import com.scholarnote.core.ui.SubjectShortcutCard
 
 @Composable
 fun HomeRoute(
@@ -150,12 +152,19 @@ internal fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item {
+            val formattedNow = remember { Formatters.formatHeaderDateTime() }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = formattedNow,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Welcome back, ${uiState.preferences.researcherName}",
                         style = MaterialTheme.typography.headlineMedium,
@@ -245,16 +254,34 @@ internal fun HomeScreen(
         }
 
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Subject Categories",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = scholarColors.mutedInk
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ScholarSectionHeader(
+                    title = "Subject Shortcuts",
+                    subtitle = if (uiState.selectedSubject == null) {
+                        "Filter your academic desk by discipline"
+                    } else {
+                        "Showing ${uiState.selectedSubject.displayName} (tap again to clear)"
+                    },
+                    actionLabel = if (uiState.selectedSubject != null) "Clear filter" else null,
+                    onActionClick = if (uiState.selectedSubject != null) {
+                        { onSelectSubject(null) }
+                    } else {
+                        null
+                    }
                 )
-                SubjectFilterRow(
-                    selectedSubject = uiState.selectedSubject,
-                    onSelectSubject = onSelectSubject
-                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(AcademicSubject.entries, key = { it.name }) { subject ->
+                        SubjectShortcutCard(
+                            subject = subject,
+                            selected = uiState.selectedSubject == subject,
+                            onClick = {
+                                onSelectSubject(
+                                    if (uiState.selectedSubject == subject) null else subject
+                                )
+                            }
+                        )
+                    }
+                }
             }
         }
 
@@ -370,6 +397,23 @@ internal fun HomeScreen(
             }
         } else {
             items(uiState.recentNotes, key = { "recent_${it.id}" }) { note ->
+                NoteSummaryCard(
+                    note = note,
+                    onOpen = { onOpenNote(note) },
+                    onTogglePinned = { onToggleNotePinned(note) },
+                    onToggleFavorite = { onToggleNoteFavorite(note) }
+                )
+            }
+        }
+
+        if (uiState.recentlyEditedNotes.isNotEmpty()) {
+            item {
+                ScholarSectionHeader(
+                    title = "Recently Edited",
+                    subtitle = "Latest updated pages and summaries"
+                )
+            }
+            items(uiState.recentlyEditedNotes, key = { "edited_${it.id}" }) { note ->
                 NoteSummaryCard(
                     note = note,
                     onOpen = { onOpenNote(note) },

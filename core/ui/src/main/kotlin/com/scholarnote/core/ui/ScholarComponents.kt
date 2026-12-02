@@ -246,106 +246,270 @@ fun NotebookCard(
                 }
 
                 if (hasActions) {
-                    Box {
-                        IconButton(
-                            onClick = { menuExpanded = true },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.MoreVert,
-                                contentDescription = "Notebook actions",
-                                tint = scholarColors.mutedInk,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false }
-                        ) {
-                            onEdit?.let { action ->
-                                DropdownMenuItem(
-                                    text = { Text("Edit details") },
-                                    leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
-                                    onClick = {
-                                        menuExpanded = false
-                                        action()
-                                    }
-                                )
-                            }
-                            onDuplicate?.let { action ->
-                                DropdownMenuItem(
-                                    text = { Text("Duplicate") },
-                                    leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                                    onClick = {
-                                        menuExpanded = false
-                                        action()
-                                    }
-                                )
-                            }
-                            onMoveEarlier?.let { action ->
-                                DropdownMenuItem(
-                                    text = { Text("Move earlier") },
-                                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null) },
-                                    onClick = {
-                                        menuExpanded = false
-                                        action()
-                                    }
-                                )
-                            }
-                            onMoveLater?.let { action ->
-                                DropdownMenuItem(
-                                    text = { Text("Move later") },
-                                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null) },
-                                    onClick = {
-                                        menuExpanded = false
-                                        action()
-                                    }
-                                )
-                            }
-                            onToggleArchive?.let { action ->
-                                DropdownMenuItem(
-                                    text = { Text(if (notebook.isArchived) "Unarchive" else "Archive") },
-                                    leadingIcon = {
-                                        Icon(
-                                            if (notebook.isArchived) {
-                                                Icons.Outlined.Unarchive
-                                            } else {
-                                                Icons.Outlined.Archive
-                                            },
-                                            contentDescription = null
-                                        )
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        action()
-                                    }
-                                )
-                            }
-                            onDelete?.let { action ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = "Delete",
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Outlined.DeleteOutline,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        action()
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    NotebookActionsMenuButton(
+                        notebook = notebook,
+                        onEdit = onEdit,
+                        onDuplicate = onDuplicate,
+                        onMoveEarlier = onMoveEarlier,
+                        onMoveLater = onMoveLater,
+                        onToggleArchive = onToggleArchive,
+                        onDelete = onDelete
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun NotebookListRow(
+    notebook: Notebook,
+    onOpen: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    modifier: Modifier = Modifier,
+    onEdit: (() -> Unit)? = null,
+    onDuplicate: (() -> Unit)? = null,
+    onToggleArchive: (() -> Unit)? = null,
+    onMoveEarlier: (() -> Unit)? = null,
+    onMoveLater: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null
+) {
+    val scholarColors = LocalScholarColors.current
+    val hasActions = onEdit != null ||
+        onDuplicate != null ||
+        onToggleArchive != null ||
+        onMoveEarlier != null ||
+        onMoveLater != null ||
+        onDelete != null
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen),
+        shape = RoundedCornerShape(16.dp),
+        color = scholarColors.paperElevated,
+        border = BorderStroke(1.dp, scholarColors.paperBorder),
+        shadowElevation = 1.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NotebookCoverArtwork(
+                title = notebook.title,
+                subjectLabel = notebook.subject.shortCode,
+                colorArgb = notebook.colorArgb,
+                coverStyle = notebook.coverStyle,
+                paperTemplate = notebook.paperTemplate,
+                pageCount = notebook.pageCount,
+                modifier = Modifier
+                    .width(56.dp)
+                    .height(72.dp)
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = notebook.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = scholarColors.inkPrimary
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "${notebook.subject.displayName} • ${notebook.paperTemplate.displayName} • ${notebook.pageCount} page(s)",
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = scholarColors.mutedInk
+                )
+                Text(
+                    text = "Modified ${Formatters.formatRelativeTime(notebook.updatedAt)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scholarColors.mutedInk
+                )
+            }
+            IconButton(onClick = onToggleFavorite) {
+                Icon(
+                    imageVector = if (notebook.isFavorite) Icons.Rounded.Star else Icons.Outlined.StarBorder,
+                    contentDescription = if (notebook.isFavorite) "Remove favorite" else "Add favorite",
+                    tint = if (notebook.isFavorite) Color(0xFFE09F3E) else scholarColors.mutedInk
+                )
+            }
+            if (hasActions) {
+                NotebookActionsMenuButton(
+                    notebook = notebook,
+                    onEdit = onEdit,
+                    onDuplicate = onDuplicate,
+                    onMoveEarlier = onMoveEarlier,
+                    onMoveLater = onMoveLater,
+                    onToggleArchive = onToggleArchive,
+                    onDelete = onDelete
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotebookActionsMenuButton(
+    notebook: Notebook,
+    onEdit: (() -> Unit)?,
+    onDuplicate: (() -> Unit)?,
+    onMoveEarlier: (() -> Unit)?,
+    onMoveLater: (() -> Unit)?,
+    onToggleArchive: (() -> Unit)?,
+    onDelete: (() -> Unit)?
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val scholarColors = LocalScholarColors.current
+    Box {
+        IconButton(
+            onClick = { menuExpanded = true },
+            modifier = Modifier.size(32.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.MoreVert,
+                contentDescription = "Notebook actions",
+                tint = scholarColors.mutedInk,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false }
+        ) {
+            onEdit?.let { action ->
+                DropdownMenuItem(
+                    text = { Text("Edit details") },
+                    leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        action()
+                    }
+                )
+            }
+            onDuplicate?.let { action ->
+                DropdownMenuItem(
+                    text = { Text("Duplicate") },
+                    leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        action()
+                    }
+                )
+            }
+            onMoveEarlier?.let { action ->
+                DropdownMenuItem(
+                    text = { Text("Move earlier") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        action()
+                    }
+                )
+            }
+            onMoveLater?.let { action ->
+                DropdownMenuItem(
+                    text = { Text("Move later") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        action()
+                    }
+                )
+            }
+            onToggleArchive?.let { action ->
+                DropdownMenuItem(
+                    text = { Text(if (notebook.isArchived) "Unarchive" else "Archive") },
+                    leadingIcon = {
+                        Icon(
+                            if (notebook.isArchived) {
+                                Icons.Outlined.Unarchive
+                            } else {
+                                Icons.Outlined.Archive
+                            },
+                            contentDescription = null
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        action()
+                    }
+                )
+            }
+            onDelete?.let { action ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = "Delete",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Outlined.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        action()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SubjectShortcutCard(
+    subject: AcademicSubject,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scholarColors = LocalScholarColors.current
+    val tint = Color(subject.defaultColorArgb)
+    Surface(
+        modifier = modifier
+            .width(126.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) tint.copy(alpha = 0.14f) else scholarColors.paperElevated,
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) tint else scholarColors.paperBorder
+        )
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(tint)
+                )
+                Text(
+                    text = subject.shortCode,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = tint
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = subject.displayName,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = scholarColors.inkPrimary
+            )
         }
     }
 }

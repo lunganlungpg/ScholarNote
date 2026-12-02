@@ -7,7 +7,9 @@ import com.scholarnote.core.data.repository.ScholarRepository
 import com.scholarnote.core.model.AcademicSubject
 import com.scholarnote.core.model.CoverStyle
 import com.scholarnote.core.model.Folder
+import com.scholarnote.core.model.LibraryViewMode
 import com.scholarnote.core.model.Notebook
+import com.scholarnote.core.model.NotebookSortOption
 import com.scholarnote.core.model.PaperTemplate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -23,11 +25,23 @@ data class NotebooksUiState(
     val breadcrumbs: List<Folder> = emptyList(),
     val selectedSubject: AcademicSubject? = null,
     val showArchived: Boolean = false,
+    val libraryQuery: String = "",
+    val sortOption: NotebookSortOption = NotebookSortOption.CUSTOM_ORDER,
+    val viewMode: LibraryViewMode = LibraryViewMode.GRID,
     val allFolders: List<Folder> = emptyList(),
     val childFolders: List<Folder> = emptyList(),
     val visibleNotebooks: List<Notebook> = emptyList(),
     val archivedCount: Int = 0,
     val defaultPaperTemplate: PaperTemplate = PaperTemplate.DOTTED
+)
+
+private data class LibraryControls(
+    val folderId: Long?,
+    val subject: AcademicSubject?,
+    val archived: Boolean,
+    val query: String,
+    val sortOption: NotebookSortOption,
+    val viewMode: LibraryViewMode
 )
 
 @HiltViewModel
@@ -39,8 +53,11 @@ class NotebooksViewModel @Inject constructor(
     private val currentFolderId = MutableStateFlow<Long?>(null)
     private val selectedSubject = MutableStateFlow<AcademicSubject?>(null)
     private val showArchived = MutableStateFlow(false)
+    private val libraryQuery = MutableStateFlow("")
+    private val sortOption = MutableStateFlow(NotebookSortOption.CUSTOM_ORDER)
+    private val viewMode = MutableStateFlow(LibraryViewMode.GRID)
 
-    private val filterStateFlow = combine(
+    private val locationFilterFlow = combine(
         currentFolderId,
         selectedSubject,
         showArchived
@@ -48,43 +65,77 @@ class NotebooksViewModel @Inject constructor(
         Triple(folderId, subject, archived)
     }
 
+    private val controlsFlow = combine(
+        locationFilterFlow,
+        libraryQuery,
+        sortOption,
+        viewMode
+    ) { (folderId, subject, archived), query, sort, mode ->
+        LibraryControls(
+            folderId = folderId,
+            subject = subject,
+            archived = archived,
+            query = query,
+            sortOption = sort,
+            viewMode = mode
+        )
+    }
+
     val uiState: StateFlow<NotebooksUiState> = combine(
-        filterStateFlow,
+        controlsFlow,
         scholarRepository.observeFolders(),
         scholarRepository.observeActiveNotebooks(),
         scholarRepository.observeArchivedNotebooks(),
         preferencesRepository.preferences
-    ) { (folderId, subject, archived), allFolders, activeNotebooks, archivedNotebooks, prefs ->
-        val validFolderId = folderId?.takeIf { id -> allFolders.any { it.id == id } }
+    ) { controls, allFolders, activeNotebooks, archivedNotebooks, prefs ->
+        val validFolderId = controls.folderId?.takeIf { id -> allFolders.any { it.id == id } }
         val breadcrumbs = buildBreadcrumbs(validFolderId, allFolders)
+        val q = controls.query.trim()
 
-        val visibleFolders = if (archived) {
+        val visibleFolders = if (controls.archived) {
             emptyList()
         } else {
             allFolders.filter { folder ->
                 folder.parentFolderId == validFolderId &&
-                    (subject == null || folder.subject == subject)
+                    (controls.subject == null || folder.subject == controls.subject) &&
+                    (q.isEmpty() || folder.name.contains(q, ignoreCase = true) ||
+                        folder.subject.displayName.contains(q, ignoreCase = true))
             }
         }
 
-        val sourceNotebooks = if (archived) {
+        val sourceNotebooks = if (controls.archived) {
             archivedNotebooks
         } else {
             activeNotebooks.filter { it.folderId == validFolderId }
         }
 
-        val visibleNotebooks = subject?.let { filter ->
-            sourceNotebooks.filter { it.subject == filter }
-        } ?: sourceNotebooks
+        val filteredNotebooks = sourceNotebooks.filter { nb ->
+            (controls.subject == null || nb.subject == controls.subject) &&
+                (q.isEmpty() || nb.title.contains(q, ignoreCase = true) ||
+                    nb.subject.displayName.contains(q, ignoreCase = true))
+        }
+
+        val sortedNotebooks = when (controls.sortOption) {
+            NotebookSortOption.CUSTOM_ORDER -> filteredNotebooks.sortedWith(
+                compareBy<Notebook> { it.sortOrder }.thenByDescending { it.lastOpenedAt }
+            )
+            NotebookSortOption.RECENTLY_OPENED -> filteredNotebooks.sortedByDescending { it.lastOpenedAt }
+            NotebookSortOption.LAST_MODIFIED -> filteredNotebooks.sortedByDescending { it.updatedAt }
+            NotebookSortOption.NEWEST_CREATED -> filteredNotebooks.sortedByDescending { it.createdAt }
+            NotebookSortOption.TITLE_ASC -> filteredNotebooks.sortedBy { it.title.lowercase() }
+        }
 
         NotebooksUiState(
             currentFolderId = validFolderId,
             breadcrumbs = breadcrumbs,
-            selectedSubject = subject,
-            showArchived = archived,
+            selectedSubject = controls.subject,
+            showArchived = controls.archived,
+            libraryQuery = controls.query,
+            sortOption = controls.sortOption,
+            viewMode = controls.viewMode,
             allFolders = allFolders,
             childFolders = visibleFolders,
-            visibleNotebooks = visibleNotebooks,
+            visibleNotebooks = sortedNotebooks,
             archivedCount = archivedNotebooks.size,
             defaultPaperTemplate = prefs.defaultPaperTemplate
         )
@@ -93,6 +144,22 @@ class NotebooksViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = NotebooksUiState()
     )
+
+    fun setLibraryQuery(query: String) {
+        libraryQuery.value = query
+    }
+
+    fun setSortOption(option: NotebookSortOption) {
+        sortOption.value = option
+    }
+
+    fun toggleViewMode() {
+        viewMode.value = if (viewMode.value == LibraryViewMode.GRID) {
+            LibraryViewMode.LIST
+        } else {
+            LibraryViewMode.GRID
+        }
+    }
 
     fun navigateToFolder(folderId: Long?) {
         currentFolderId.value = folderId

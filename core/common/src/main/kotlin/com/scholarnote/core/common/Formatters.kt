@@ -3,6 +3,7 @@ package com.scholarnote.core.common
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 object Formatters {
 
@@ -14,6 +15,16 @@ object Formatters {
         if (mb < 1024.0) return String.format(Locale.US, "%.2f MB", mb)
         val gb = mb / 1024.0
         return String.format(Locale.US, "%.2f GB", gb)
+    }
+
+    fun formatHeaderDateTime(
+        epochMs: Long = System.currentTimeMillis(),
+        locale: Locale = Locale.US,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): String {
+        val formatter = SimpleDateFormat("EEEE, MMM d, yyyy • h:mm a", locale)
+        formatter.timeZone = timeZone
+        return formatter.format(Date(epochMs))
     }
 
     fun formatRelativeTime(epochMs: Long, nowMs: Long = System.currentTimeMillis()): String {
